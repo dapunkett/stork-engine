@@ -4,8 +4,7 @@
 
 # 🐦 Friday Night Funkin' — Stork Engine
 
-**A modern, mod-first Friday Night Funkin' engine built for buttery-smooth gameplay
-and a painless content pipeline.**
+**Awesome FNF Engine For My Friend Gamerfoxy's Mod**
 
 ![Version](https://img.shields.io/badge/version-1.1.0-4c9aff?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f?style=flat-square)

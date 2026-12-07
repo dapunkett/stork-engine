@@ -1609,6 +1609,8 @@ class PlayState extends MusicBeatState
 		if (!inCutscene)
 			keyShit();
 
+		updateSpaceAnim();
+
 		#if debug
 		if (generatedMusic && FlxG.keys.justPressed.ONE)
 			endSong();
@@ -2107,6 +2109,52 @@ class PlayState extends MusicBeatState
 	{
 		for(id=>p in strumLines.members)
 			p.updateInput(id);
+	}
+
+	/**
+	 * Animation currently held by the SPACE key (null = SPACE isn't holding one).
+	 */
+	private var spaceAnimName:String = null;
+
+	/**
+	 * SPACE plays the animation assigned in the character editor (defaults to `hey`)
+	 * on the player's character.
+	 * Tapping the key lets the animation play fully, while holding it keeps the
+	 * character frozen on the animation's last frame until the key gets released.
+	 */
+	private function updateSpaceAnim():Void {
+		var char:Character = opponentMode ? dad : boyfriend;
+		if (char == null) {
+			spaceAnimName = null;
+			return;
+		}
+
+		var animName:String = Options.characterSpaceAnim;
+		if (animName == null || animName.length == 0)
+			animName = "hey";
+
+		if (FlxG.keys.justPressed.SPACE && char.hasAnimation(animName)) {
+			spaceAnimName = animName;
+			char.playAnim(animName, true, LOCK);
+			var anim = char.animation.getByName(animName);
+			if (anim != null)
+				anim.looped = false; // never loops: while held it freezes on its last frame
+		}
+
+		if (spaceAnimName == null)
+			return;
+
+		var currentAnim = char.getAnimName();
+		var stillHeld = FlxG.keys.pressed.SPACE && (currentAnim == spaceAnimName || currentAnim == spaceAnimName + "-loop");
+
+		if (!stillHeld) {
+			// released (or another animation took over): resume the normal animation flow
+			if (currentAnim == spaceAnimName)
+				char.lastAnimContext = NONE; // finished -> dances back to idle, not finished -> plays out fully
+			else if (currentAnim == spaceAnimName + "-loop")
+				char.dance(); // the -loop variant took over while held: back to idle
+			spaceAnimName = null;
+		}
 	}
 
 	/**

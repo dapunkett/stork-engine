@@ -419,6 +419,9 @@
 
 				<str id="topBar.animation">Animazione</str>
 				<group name="AnimationMenu" prefix="animation.">
+					<str id="playSpaceAnim">Prova Animazione Spazio</str>
+					<str id="spaceAnim">Animazione Tasto Spazio</str>
+					<str id="spaceAnimDefault">Predefinito (Hey)</str>
 					<str id="playAnim">Prova Animazione</str>
 					<str id="stopAnim">Ferma Animazione</str>
 					<str id="changeAnimUp">Cambia Animazione ↑</str>

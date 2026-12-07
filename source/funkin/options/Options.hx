@@ -127,6 +127,7 @@ class Options
 	public static var characterDragging:CharacterDragMode = OFFSET;
 	public static var characterPosGuideAlpha:Float = 0.5;
 	public static var playAnimOnOffset:Bool = false;
+	public static var characterSpaceAnim:String = null;
 
 	/**
 	 * CONSOLE

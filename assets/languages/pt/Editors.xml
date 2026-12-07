@@ -412,6 +412,9 @@
 
 				<str id="topBar.animation">Animação</str>
 				<group name="AnimationMenu" prefix="animation.">
+					<str id="playSpaceAnim">Reproduzir Animação de Espaço</str>
+					<str id="spaceAnim">Animação da Tecla Espaço</str>
+					<str id="spaceAnimDefault">Padrão (Hey)</str>
 					<str id="playAnim">Reproduzir Animação</str>
 					<str id="stopAnim">Parar Animação</str>
 					<str id="changeAnimUp">Mudar Animação ↑</str>

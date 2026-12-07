@@ -410,6 +410,9 @@
 
 				<str id="topBar.animation">Animacje</str>
 				<group name="AnimationMenu" prefix="animation.">
+					<str id="playSpaceAnim">Odtwórz Animację Spacji</str>
+					<str id="spaceAnim">Animacja Klawisza Spacji</str>
+					<str id="spaceAnimDefault">Domyślne (Hey)</str>
 					<str id="playAnim">Odtwórz Animację</str>
 					<str id="stopAnim">Zatrzymaj Animację</str>
 					<str id="changeAnimUp">Zmień Animację ↑</str>

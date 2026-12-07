@@ -67,6 +67,7 @@ class CharacterEditor extends UIState {
 	public static var undos:UndoList<CharacterEditorChange>;
 
 	var dragTypeMenu:UIContextMenuOptionSpr = null;
+	var spaceAnimOption:UIContextMenuOption = null;
 
 	public function new(character:String) {
 		super();
@@ -84,6 +85,12 @@ class CharacterEditor extends UIState {
 		WindowUtils.suffix = " (" + TU.translate("editor.character.name") + ")";
 		SaveWarning.selectionClass = CharacterSelection;
 		SaveWarning.saveFunc = () -> {_file_save(null);};
+
+		spaceAnimOption = {
+			label: translate("animation.spaceAnim"),
+			onCreate: function(_:UIContextMenuOptionSpr) {rebuildSpaceAnimMenu();},
+			childs: []
+		};
 
 		topMenu = [
 			{
@@ -256,13 +263,19 @@ class CharacterEditor extends UIState {
 				childs: [
 					{
 						label: translate("animation.playAnim"),
-						keybind: [SPACE],
 						onSelect: _animation_play,
+					},
+					{
+						label: translate("animation.playSpaceAnim"),
+						keybind: [SPACE],
+						onSelect: _animation_play_space,
 					},
 					{
 						label: translate("animation.stopAnim"),
 						onSelect: _animation_stop
 					},
+					null,
+					spaceAnimOption,
 					null,
 					{
 						label: translate("animation.changeAnimUp"),
@@ -942,6 +955,47 @@ class CharacterEditor extends UIState {
 	function _animation_play(_) {
 		if (character.getNameList().length != 0)
 			playAnimation(characterFakeAnim);
+	}
+
+	// Plays the animation assigned to the SPACE key (falls back to "hey" if none is assigned)
+	function _animation_play_space(_) {
+		if (character.getNameList().length != 0) {
+			var spaceAnim:String = Options.characterSpaceAnim;
+			if (spaceAnim == null || spaceAnim.length == 0)
+				spaceAnim = "hey";
+			playAnimation(spaceAnim);
+		}
+	}
+
+	// Rebuilds the "Space Key Animation" submenu with every animation of the character
+	function rebuildSpaceAnimMenu() {
+		if (spaceAnimOption == null || characterAnimsWindow == null)
+			return;
+
+		var spaceAnim:String = Options.characterSpaceAnim;
+		var childs:Array<UIContextMenuOption> = [
+			{
+				label: translate("animation.spaceAnimDefault"),
+				icon: spaceAnim == null || spaceAnim.length == 0 ? 1 : 0,
+				onSelect: (_) -> {
+					Options.characterSpaceAnim = null;
+					Options.save();
+				}
+			},
+			null
+		];
+
+		for (anim in characterAnimsWindow.animsList)
+			childs.push({
+				label: anim,
+				icon: spaceAnim == anim ? 1 : 0,
+				onSelect: (_) -> {
+					Options.characterSpaceAnim = anim;
+					Options.save();
+				}
+			});
+
+		spaceAnimOption.childs = childs;
 	}
 
 	function _animation_stop(_) {

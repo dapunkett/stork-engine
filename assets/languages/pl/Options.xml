@@ -116,6 +116,15 @@
 		<str id="songOffset-name">Opóźnienie Ścieżki</str>
 		<str id="songOffset-desc">Wyrównuje opóźnienie w jakim ścieżki się zaczną.</str>
 
+		<str id="touchControls-name">Sterowanie dotykowe</str>
+		<str id="touchControls-desc">Wyświetla na ekranie przyciski dotykowe, dzięki którym można grać na ekranie dotykowym.</str>
+
+		<str id="touchHitbox-name">Układ przycisków dotykowych</str>
+		<str id="touchHitbox-desc">Zmienia rozmieszczenie przycisków dotykowych na ekranie.</str>
+
+		<str id="touchHitboxAlpha-name">Krycie przycisków dotykowych</str>
+		<str id="touchHitboxAlpha-desc">Zmienia widoczność przycisków dotykowych na ekranie.</str>
+
 		<group name="GameplayOptionsAdvanced" prefix="Advanced.">
 			<str id="windowSize-name">Rozmiar Okna</str>
 			<str id="windowSize-desc">...</str>

@@ -22,6 +22,12 @@ class GameplayOptions extends TreeMenuScreen {
 		add(new SliderOption(getNameID('volumeSFX'), getDescID('volumeSFX'), 0, 1, 1, 5, 'volumeSFX'));
 
 		add(new Separator());
+		add(new Checkbox(getNameID('touchControls'), getDescID('touchControls'), 'touchControls'));
+		add(new ArrayOption(getNameID('touchHitbox'), getDescID('touchHitbox'),
+			[0, 1, 2, 3, 4], funkin.mobile.MobileHitbox.SCHEME_NAMES, 'touchHitboxScheme'));
+		add(new NumOption(getNameID('touchHitboxAlpha'), getDescID('touchHitboxAlpha'), 0.1, 1, 0.05, 'touchHitboxAlpha'));
+
+		add(new Separator());
 		add(new TextOption('optionsMenu.advanced', 'optionsTree.gameplay.advanced-desc', ' >', () ->
 			parent.addMenu(new AdvancedGameplayOptions())));
 	}

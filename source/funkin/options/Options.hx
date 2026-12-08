@@ -130,6 +130,13 @@ class Options
 	public static var characterSpaceAnim:String = null;
 
 	/**
+	 * TOUCH CONTROLS
+	 */
+	public static var touchControls:Bool = false;
+	public static var touchHitboxScheme:Int = 0;
+	public static var touchHitboxAlpha:Float = 0.3;
+
+	/**
 	 * CONSOLE
 	 */
 	public static var consoleTimeFilter:Bool = true;

@@ -124,6 +124,15 @@
 		<str id="songOffset-name">Offset de Sonido</str>
 		<str id="songOffset-desc">Empareja la posición en la que empieza una canción.</str>
 
+		<str id="touchControls-name">Controles táctiles</str>
+		<str id="touchControls-desc">Muestra botones táctiles en pantalla para poder jugar con una pantalla táctil.</str>
+
+		<str id="touchHitbox-name">Diseño de los botones táctiles</str>
+		<str id="touchHitbox-desc">Cambia cómo se disponen los botones táctiles en pantalla.</str>
+
+		<str id="touchHitboxAlpha-name">Opacidad de los botones táctiles</str>
+		<str id="touchHitboxAlpha-desc">Cambia cuán visibles son los botones táctiles en pantalla.</str>
+
 		<group name="GameplayOptionsAdvanced" prefix="Advanced.">
 			<str id="windowSize-name">Tamaño de Ventana</str>
 

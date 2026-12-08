@@ -334,6 +334,10 @@ class PlayState extends MusicBeatState
 	 */
 	public var camHUD:HudCamera;
 	/**
+	 * On screen touch buttons, only created when Touch Controls is enabled.
+	 */
+	public var mobileControls:funkin.mobile.MobileControls;
+	/**
 	 * Camera for the game (stages, characters).
 	 */
 	public var camGame:FlxCamera;
@@ -895,6 +899,11 @@ class PlayState extends MusicBeatState
 
 		splashHandler = new SplashHandler();
 		add(splashHandler);
+
+		if (Options.touchControls) {
+			mobileControls = new funkin.mobile.MobileControls();
+			add(mobileControls);
+		}
 
 		scripts.set("SONG", SONG);
 		scripts.load();
@@ -1546,6 +1555,9 @@ class PlayState extends MusicBeatState
 		// Smoothly flow the health bar towards the real health value (oil-like)
 		healthBarValue = FlxMath.lerp(healthBarValue, health, FlxMath.bound(1 - Math.exp(-elapsed * HEALTH_BAR_SMOOTH * 2), 0, 1));
 
+		if (mobileControls != null)
+			mobileControls.processInput();
+
 		if (inCutscene) {
 			super.update(elapsed);
 			scripts.callOne("postUpdate", elapsed);
@@ -1588,7 +1600,7 @@ class PlayState extends MusicBeatState
 		while(events.length > 0 && events.last().time <= Conductor.songPosition)
 			executeEvent(events.pop());
 
-		if (controls.PAUSE && startedCountdown && canPause)
+		if ((controls.PAUSE || funkin.mobile.MobileControls.pauseTapped) && startedCountdown && canPause)
 			pauseGame();
 
 		if (generatedMusic)

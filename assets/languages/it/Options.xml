@@ -158,6 +158,15 @@
 		<str id="songOffset-name">Scostamento Canzone</str>
 		<str id="songOffset-desc">Cambia lo scostamento (offset) con cui la canzone dovrebbe iniziare.</str>
 
+		<str id="touchControls-name">Controlli tattili</str>
+		<str id="touchControls-desc">Mostra pulsanti tattili sullo schermo per poter giocare con uno schermo tattile.</str>
+
+		<str id="touchHitbox-name">Disposizione dei pulsanti tattili</str>
+		<str id="touchHitbox-desc">Cambia come vengono disposti i pulsanti tattili sullo schermo.</str>
+
+		<str id="touchHitboxAlpha-name">Opacità dei pulsanti tattili</str>
+		<str id="touchHitboxAlpha-desc">Cambia quanto sono visibili i pulsanti tattili sullo schermo.</str>
+
 		<group name="GameplayOptionsAdvanced" prefix="Advanced.">
 			<str id="windowSize-name">Dimensioni Finestra</str>
 			<str id="windowSize-desc">...</str>

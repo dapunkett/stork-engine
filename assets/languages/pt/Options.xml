@@ -132,6 +132,15 @@
 		<str id="songOffset-name">Atraso da Música</str>
 		<str id="songOffset-desc">Muda a posição da música relativamente às notas.</str>
 
+		<str id="touchControls-name">Controlos táteis</str>
+		<str id="touchControls-desc">Mostra botões táteis no ecrã para poder jogar com um ecrã tátil.</str>
+
+		<str id="touchHitbox-name">Disposição dos botões táteis</str>
+		<str id="touchHitbox-desc">Muda como os botões táteis são dispostos no ecrã.</str>
+
+		<str id="touchHitboxAlpha-name">Opacidade dos botões táteis</str>
+		<str id="touchHitboxAlpha-desc">Muda o quão visíveis são os botões táteis no ecrã.</str>
+
 		<group name="GameplayOptionsAdvanced" prefix="Advanced.">
 			<str id="windowSize-name">Tamanho da Janela</str>
 			<str id="windowSize-desc">...</str>

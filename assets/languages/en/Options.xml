@@ -159,6 +159,15 @@
 		<str id="songOffset-name">Song Offset</str>
 		<str id="songOffset-desc">Changes the offset that songs should start with.</str>
 
+		<str id="touchControls-name">Touch Controls</str>
+		<str id="touchControls-desc">Shows on screen touch buttons so the game can be played with a touch screen.</str>
+
+		<str id="touchHitbox-name">Touch Button Layout</str>
+		<str id="touchHitbox-desc">Changes how the on screen touch buttons are laid out.</str>
+
+		<str id="touchHitboxAlpha-name">Touch Button Opacity</str>
+		<str id="touchHitboxAlpha-desc">Changes how visible the on screen touch buttons are.</str>
+
 		<group name="GameplayOptionsAdvanced" prefix="Advanced.">
 			<str id="windowSize-name">Window Size</str>
 			<str id="windowSize-desc">...</str>

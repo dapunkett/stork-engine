@@ -151,6 +151,25 @@ class PauseSubState extends MusicBeatSubstate
 		if (upP || downP || scroll != 0)  // like this we wont break mods that expect a 0 change event when calling sometimes  - Nex
 			changeSelection((upP ? -1 : 0) + (downP ? 1 : 0) - scroll);
 
+		// touch screens have no keyboard, so tapping an item picks it
+		// (tapping the already selected item confirms it)
+		if (FlxG.mouse.justPressed)
+		{
+			var touchPos = FlxG.mouse.getGamePosition(flixel.math.FlxPoint.get());
+			for (i => item in grpMenuShit.members)
+			{
+				if (item == null) continue;
+				if (touchPos.x >= item.x - 30 && touchPos.x <= item.x + item.width + 30
+					&& touchPos.y >= item.y - 10 && touchPos.y <= item.y + item.height + 10)
+				{
+					if (i == curSelected) selectOption();
+					else changeSelection(i - curSelected);
+					break;
+				}
+			}
+			touchPos.put();
+		}
+
 		if (controls.ACCEPT)
 			selectOption();
 	}

@@ -158,6 +158,7 @@ class Main extends Sprite
 		FlxG.signals.preStateSwitch.add(onStateSwitch);
 		FlxG.signals.postStateSwitch.add(onStateSwitchPost);
 		FlxG.signals.postUpdate.add(onUpdate);
+		funkin.mobile.TouchMouseEmulation.init();
 
 		FlxG.mouse.useSystemCursor = true;
 		#if DARK_MODE_WINDOW

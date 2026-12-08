@@ -133,7 +133,9 @@ class DialogueCutscene extends ScriptedCutscene {
 
 	public override function update(elapsed:Float) {
 		super.update(elapsed);
-		if(controls.ACCEPT) {
+		// touch screens have no keyboard, so tapping anywhere advances the dialogue
+		// (tapping the on screen pause button is excluded via `pauseTapped`)
+		if(controls.ACCEPT || (FlxG.mouse.justPressed && !funkin.mobile.MobileControls.pauseTapped)) {
 			if(dialogueBox.dialogueEnded) next();
 			else dialogueBox.text.skip();
 		}

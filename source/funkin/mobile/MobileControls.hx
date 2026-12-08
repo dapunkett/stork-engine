@@ -63,6 +63,10 @@ class MobileControls extends FlxSpriteGroup
 		var ps:PlayState = PlayState.instance;
 		strumLine = findPlayerStrumLine(ps);
 
+		// like the official V-Slice game, the "Arrows" scheme pins the strumline
+		// to the bottom of the screen (downscroll is forced while it's active)
+		if (ps != null && Options.touchHitboxScheme == 0) ps.downscroll = true;
+
 		touchCam = new FlxCamera();
 		touchCam.bgColor.alpha = 0;
 		FlxG.cameras.add(touchCam, false);
@@ -162,6 +166,31 @@ class MobileControls extends FlxSpriteGroup
 		return result;
 	}
 
+	/**
+	 * Keeps the "Arrows" buttons glued onto the player's receptors, the same way
+	 * the official V-Slice game follows its hints (`FunkinHint.follow()`), so the
+	 * buttons stay at the bottom with the strumline no matter how it's laid out.
+	 */
+	function followReceptors():Void
+	{
+		// `hitbox.schemeIndex` is the scheme the layout was BUILT with, so a
+		// mid-song option change can never make us drag lanes around as buttons
+		if (hitbox.schemeIndex != 0) return;
+		if (strumLine == null || strumLine.members == null || strumLine.members.length != NOTE_CONTROLS.length) return;
+		if (hitbox.zones.length != NOTE_CONTROLS.length) return;
+
+		var rects:Array<FlxRect> = receptorRects();
+		for (dir in 0...NOTE_CONTROLS.length)
+		{
+			if (dir >= rects.length) break;
+			var rect:FlxRect = rects[dir];
+			var zone:MobileTouchZone = hitbox.zones[dir];
+			zone.x = rect.x + (rect.width - zone.width) * 0.5;
+			zone.y = rect.y + (rect.height - zone.height) * 0.5;
+			rect.put();
+		}
+	}
+
 	static function findPlayerStrumLine(ps:PlayState):StrumLine
 	{
 		if (ps == null || ps.strumLines == null) return null;
@@ -213,6 +242,7 @@ class MobileControls extends FlxSpriteGroup
 			return;
 		}
 
+		followReceptors();
 		processPointers(buildZoneList(), true);
 	}
 

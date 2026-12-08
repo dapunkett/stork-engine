@@ -123,25 +123,42 @@ class MobileHitbox extends FlxSpriteGroup
 	// ---------------------------------------------------------------------
 
 	/**
-	 * 4 tall columns sitting on top of the player's receptors, each with a direction marker.
+	 * The official "Arrows" scheme: 4 big arrow buttons sitting on the player's
+	 * receptors at the bottom of the screen.
+	 *
+	 * Mirrors the V-Slice `FunkinHitboxControlSchemes.Arrows` layout:
+	 * 146x149 buttons, 80px apart, horizontally centered, hugging the bottom.
+	 * `MobileControls.followReceptors()` keeps them glued to the receptors,
+	 * exactly like `FunkinHint.follow()` does in the official game.
 	 */
 	function buildArrows(opacity:Float, keyCount:Int, arrowRects:Array<FlxRect>):Void
 	{
+		var hintWidth:Int = 146;
+		var hintHeight:Int = 149;
+		var noteSpacing:Int = 80;
+
+		// shrink the buttons when the receptors sit closer together than they are wide
+		if (arrowRects != null && arrowRects.length >= 2)
+		{
+			var spacing:Float = arrowRects[1].x - arrowRects[0].x;
+			if (spacing > 20)
+			{
+				hintWidth = Std.int(Math.min(hintWidth, spacing - 10));
+				hintHeight = Math.floor(hintWidth * (149 / 146));
+			}
+		}
+
+		var xPos:Float = Math.floor((FlxG.width - (hintWidth + noteSpacing) * 4) / 2);
+		var yPos:Float = Math.floor(FlxG.height - hintHeight - 24);
+
 		for (dir in 0...4)
 		{
 			var rect:FlxRect = (arrowRects != null && dir < arrowRects.length) ? arrowRects[dir] : null;
-			if (rect == null)
-			{
-				var fallback:Float = FlxG.width / 4;
-				rect = FlxRect.get(dir * fallback, 0, fallback, FlxG.height);
-			}
+			var x:Float = (rect != null) ? rect.x + rect.width * 0.5 - hintWidth * 0.5 : xPos + dir * (hintWidth + noteSpacing);
+			var y:Float = (rect != null) ? rect.y + rect.height * 0.5 - hintHeight * 0.5 : yPos;
 
-			var columnWidth:Int = Math.floor(rect.width * 1.35);
-			var columnX:Float = rect.x + rect.width * 0.5 - columnWidth * 0.5;
-			var markerY:Float = rect.y + rect.height * 0.5;
-
-			var graphic = MobileTouchZone.makeArrowColumnGraphic(columnWidth, FlxG.height, COLORS[dir], markerY, dir);
-			addZone(new MobileTouchZone(columnX, 0, controlFor(dir, keyCount), graphic, null, 0, opacity));
+			var graphic = MobileTouchZone.makeArrowButtonGraphic(hintWidth, hintHeight, COLORS[dir], dir);
+			addZone(new MobileTouchZone(x, y, controlFor(dir, keyCount), graphic, null, 0, opacity));
 		}
 	}
 

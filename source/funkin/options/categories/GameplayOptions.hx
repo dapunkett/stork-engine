@@ -10,7 +10,10 @@ class GameplayOptions extends TreeMenuScreen {
 	public function new() {
 		super('optionsTree.gameplay-name', 'optionsTree.gameplay-desc', 'GameplayOptions.');
 
-		add(new Checkbox(getNameID('downscroll'), getDescID('downscroll'), 'downscroll'));
+		// the "Arrows" touch scheme forces downscroll (like the official game),
+		// so the option is hidden while it's active
+		if (!(Options.touchControls && Options.touchHitboxScheme == 0))
+			add(new Checkbox(getNameID('downscroll'), getDescID('downscroll'), 'downscroll'));
 		add(new Checkbox(getNameID('ghostTapping'), getDescID('ghostTapping'), 'ghostTapping'));
 		if (Flags.ALLOW_CENTERED_FIELDS)
 			add(new Checkbox(getNameID('centeredFields'), getDescID('centeredFields'), 'centeredFields'));

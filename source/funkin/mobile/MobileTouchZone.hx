@@ -269,6 +269,67 @@ class MobileTouchZone extends FlxSprite
 	}
 
 	/**
+	 * A big chunky arrow button, used by the official "Arrows" scheme
+	 * (V-Slice `FunkinHitbox` `createHintTransparentNote` equivalent).
+	 */
+	public static function makeArrowButtonGraphic(width:Int, height:Int, color:FlxColor, facing:Int):FlxGraphic
+	{
+		var shape:Shape = new Shape();
+
+		// subtle rounded backdrop so the button reads as a button on any stage
+		shape.graphics.beginFill(0x000000, 0.3);
+		shape.graphics.drawRoundRect(0, 0, width, height, height * 0.18, height * 0.18);
+		shape.graphics.endFill();
+
+		// FNF style chunky arrow, authored pointing right then rotated per direction
+		var base:Array<Float> = [
+			0.00, 0.30,
+			0.52, 0.30,
+			0.52, 0.06,
+			1.00, 0.50,
+			0.52, 0.94,
+			0.52, 0.70,
+			0.00, 0.70
+		];
+		var angle:Float = switch (facing)
+		{
+			case 0: Math.PI; // LEFT
+			case 1: Math.PI / 2; // DOWN
+			case 2: -Math.PI / 2; // UP
+			default: 0; // RIGHT
+		};
+		var cos:Float = Math.cos(angle);
+		var sin:Float = Math.sin(angle);
+		var cx:Float = width * 0.5;
+		var cy:Float = height * 0.5;
+		var scale:Float = Math.min(width, height) * 0.86;
+
+		shape.graphics.lineStyle(Math.max(2, scale * 0.06), 0xFFFFFF, 0.95);
+		shape.graphics.beginFill(color.rgb, 0.9);
+		var firstX:Float = 0;
+		var firstY:Float = 0;
+		for (i in 0...Std.int(base.length / 2))
+		{
+			var nx:Float = base[i * 2] - 0.5;
+			var ny:Float = base[i * 2 + 1] - 0.5;
+			var rx:Float = cx + (nx * cos - ny * sin) * scale;
+			var ry:Float = cy + (nx * sin + ny * cos) * scale;
+			if (i == 0)
+			{
+				firstX = rx;
+				firstY = ry;
+				shape.graphics.moveTo(rx, ry);
+			}
+			else shape.graphics.lineTo(rx, ry);
+		}
+		// openfl Graphics has no closePath, close the outline manually
+		shape.graphics.lineTo(firstX, firstY);
+		shape.graphics.endFill();
+
+		return toGraphic(shape, width, height);
+	}
+
+	/**
 	 * The small pause button in the top right corner.
 	 */
 	public static function makePauseGraphic(size:Int):FlxGraphic

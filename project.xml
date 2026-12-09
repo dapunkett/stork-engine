@@ -31,7 +31,8 @@
 		<define name="DISCORD_RPC" if="desktop"/>
 
 		<!-- Compile with video support (hxvlc) -->
-		<define name="VIDEO_CUTSCENES" if="desktop || mobile"/>
+		<!-- hxvlc has no Android backend, so it stays desktop/HTML5/iOS only. -->
+		<define name="VIDEO_CUTSCENES" if="desktop || mobile" unless="android"/>
 	</section>
 
 	<!-- Compile with tracy, use to catch memory leaks, generally, don't use this, inflates memory usages by 16gb~ -->
@@ -93,12 +94,21 @@
 	<!-- _________________________ Application Settings _________________________ -->
 	<app
 		title="Friday Night Funkin' - Stork Engine"
-		file="StorkEngine" packageName="com.yoshman29.codenameengine"
-		package="com.yoshman29.codenameengine"
+		file="StorkEngine" packageName="com.storkengine.funkin"
+		package="com.storkengine.funkin"
 		version="1.1.0" company="Yoshman29"/>
 
 	<!--Switch Export with Unique ApplicationID and Icon-->
 	<set name="APP_ID" value="0x0100f6c013bbc000"/>
+
+	<!-- ____________________________ Android Settings ___________________________ -->
+	<!-- Only read when building the Android target, desktop builds ignore these. -->
+	<section if="android">
+		<!-- GitHub API / update checks + network assets -->
+		<config:android permission="android.permission.INTERNET"/>
+		<!-- FlxG.sound / haptics -->
+		<config:android permission="android.permission.VIBRATE"/>
+	</section>
 
 	<!--<set name="SWF_VERSION" value="11.8"/>-->
 
@@ -144,6 +154,9 @@
 
 	<haxelib name="hxvlc" if="VIDEO_CUTSCENES"/>
 	<haxelib name="hxdiscord_rpc" if="DISCORD_RPC"/>
+
+	<!-- Android only: JNI bridge used by funkin.backend.system.Main (#if android) -->
+	<haxelib name="extension-androidtools" if="android"/>
 	<!--<haxelib name="away3d" if="THREE_D_SUPPORT"/>-->
 	<haxelib name="foxlite" if="THREE_D_SUPPORT"/>
 	<haxelib name="nape-haxe4" if="NAPE_ENABLED"/>

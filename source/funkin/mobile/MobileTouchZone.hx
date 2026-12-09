@@ -33,6 +33,16 @@ class MobileTouchZone extends FlxSprite
 	/** Optional circular hitbox radius (relative to the zone's center). */
 	public var radius:Float = 0;
 
+	/**
+	 * Extra hitbox width added on the left / right side of the zone.
+	 *
+	 * The graphic never moves or resizes - only the touch area grows. The
+	 * "Arrows" scheme uses this to fill the gap between two adjacent arrows so
+	 * a single press landing in that gap registers both notes of a jump.
+	 */
+	public var hitboxPadLeft:Float = 0;
+	public var hitboxPadRight:Float = 0;
+
 	/** Whether the zone is currently being held down. */
 	public var isDown:Bool = false;
 
@@ -82,7 +92,7 @@ class MobileTouchZone extends FlxSprite
 			return dx * dx + dy * dy <= radius * radius;
 		}
 
-		return px >= x && px <= x + width && py >= y && py <= y + height;
+		return px >= x - hitboxPadLeft && px <= x + width + hitboxPadRight && py >= y && py <= y + height;
 	}
 
 	/**

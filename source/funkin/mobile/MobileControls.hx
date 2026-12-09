@@ -59,7 +59,10 @@ class MobileControls extends FlxSpriteGroup
 	static var justReleased:Map<String, Bool> = new Map();
 
 	/** Touch/mouse point id -> the zone it is currently holding. */
-	var ownership:Map<Int, MobileTouchZone> = new Map();
+	// a pointer can own SEVERAL zones at once: in the "Arrows" scheme the two
+	// hitboxes sitting in the gap between adjacent arrows overlap on purpose,
+	// so one press there registers both notes of a jump
+	var ownership:Map<Int, Array<MobileTouchZone>> = new Map();
 	var prevHeld:Map<String, Bool> = new Map();
 	var prevPauseDown:Bool = false;
 	var opponentNotesHidden:Bool = false;
@@ -506,27 +509,43 @@ class MobileControls extends FlxSpriteGroup
 		var pointers:Array<PointerInfo> = collectPointers(allowMouse);
 
 		// start from the previous ownership, dropping zones that aren't interactive anymore
-		var next:Map<Int, MobileTouchZone> = new Map();
+		var next:Map<Int, Array<MobileTouchZone>> = new Map();
 		for (id in [for (key in ownership.keys()) key])
 		{
-			var zone:MobileTouchZone = ownership.get(id);
-			if (zones.indexOf(zone) != -1) next.set(id, zone);
+			var owned:Array<MobileTouchZone> = ownership.get(id);
+			var stillOwned:Array<MobileTouchZone> = [];
+			if (owned != null)
+				for (zone in owned)
+					if (zones.indexOf(zone) != -1) stillOwned.push(zone);
+			if (stillOwned.length > 0) next.set(id, stillOwned);
 		}
 
-		// release: pointer gone, released, or slid out of the zone
+		// release: pointer gone, released, or slid out of every zone it owned
+		// (sliding from the gap onto one of the arrows just drops the other one)
 		for (id in [for (key in next.keys()) key])
 		{
-			var zone:MobileTouchZone = next.get(id);
+			var owned:Array<MobileTouchZone> = next.get(id);
 			var pointer:PointerInfo = pointerById(pointers, id);
-			if (pointer == null || !pointer.pressed || !zone.hits(pointer.x, pointer.y)) next.remove(id);
+			if (pointer == null || !pointer.pressed)
+			{
+				next.remove(id);
+				continue;
+			}
+
+			var stillOwned:Array<MobileTouchZone> = [];
+			for (zone in owned)
+				if (zone.hits(pointer.x, pointer.y)) stillOwned.push(zone);
+
+			if (stillOwned.length > 0) next.set(id, stillOwned);
+			else next.remove(id);
 		}
 
-		// acquire: an unowned pressed pointer inside a zone (pause button has priority)
+		// acquire: an unowned pressed pointer inside one or more zones
 		for (pointer in pointers)
 		{
 			if (!pointer.pressed || next.exists(pointer.id)) continue;
-			var zone:MobileTouchZone = zoneAt(pointer.x, pointer.y, zones);
-			if (zone != null) next.set(pointer.id, zone);
+			var hitZones:Array<MobileTouchZone> = zonesAt(pointer.x, pointer.y, zones);
+			if (hitZones.length > 0) next.set(pointer.id, hitZones);
 		}
 
 		ownership = next;
@@ -563,33 +582,40 @@ class MobileControls extends FlxSpriteGroup
 		return null;
 	}
 
-	static function zoneAt(x:Float, y:Float, zones:Array<MobileTouchZone>):MobileTouchZone
+	/**
+	 * Every zone the point is inside of. The pause button sits on top of
+	 * everything else, so when it is hit it owns the pointer alone.
+	 */
+	static function zonesAt(x:Float, y:Float, zones:Array<MobileTouchZone>):Array<MobileTouchZone>
 	{
-		// the pause button sits on top of everything else
+		var pauseHits:Array<MobileTouchZone> = [];
 		for (zone in zones)
-			if (zone.control == PAUSE_CONTROL && zone.hits(x, y)) return zone;
+			if (zone.control == PAUSE_CONTROL && zone.hits(x, y)) pauseHits.push(zone);
+		if (pauseHits.length > 0) return pauseHits;
 
+		var result:Array<MobileTouchZone> = [];
 		for (zone in zones)
-			if (zone.control != PAUSE_CONTROL && zone.hits(x, y)) return zone;
-
-		return null;
+			if (zone.control != PAUSE_CONTROL && zone.hits(x, y)) result.push(zone);
+		return result;
 	}
 
 	function applyZoneVisuals():Void
 	{
 		pauseZone.setDown(false);
 		for (zone in hitbox.zones) zone.setDown(false);
-		for (zone in ownership) zone.setDown(true);
+		for (owned in ownership)
+			for (zone in owned) zone.setDown(true);
 	}
 
 	function computeControlStates():Void
 	{
 		var newHeld:Map<String, Bool> = new Map();
-		for (zone in ownership)
-		{
-			if (zone == pauseZone || zone.control == PAUSE_CONTROL) continue;
-			newHeld.set(zone.control, true);
-		}
+		for (owned in ownership)
+			for (zone in owned)
+			{
+				if (zone == pauseZone || zone.control == PAUSE_CONTROL) continue;
+				newHeld.set(zone.control, true);
+			}
 
 		clearMap(justPressed);
 		clearMap(justReleased);
@@ -609,13 +635,15 @@ class MobileControls extends FlxSpriteGroup
 	function computePauseState():Void
 	{
 		var down:Bool = false;
-		for (zone in ownership)
+		for (owned in ownership)
 		{
-			if (zone == pauseZone)
-			{
-				down = true;
-				break;
-			}
+			if (down) break;
+			for (zone in owned)
+				if (zone == pauseZone)
+				{
+					down = true;
+					break;
+				}
 		}
 
 		var tapped:Bool = down && !prevPauseDown;

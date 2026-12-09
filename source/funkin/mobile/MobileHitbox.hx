@@ -178,6 +178,27 @@ class MobileHitbox extends FlxSpriteGroup
 			var graphic = MobileTouchZone.makeArrowButtonGraphic(hintWidth, hintHeight, COLORS[dir], dir);
 			addZone(new MobileTouchZone(x, y, controlFor(dir, keyCount), graphic, null, 0, buttonAlpha));
 		}
+
+		// Fill the whole gap inside each thumb pair - left/down and up/right -
+		// so a single press landing between the two arrows registers BOTH notes
+		// of a jump. The graphics stay exactly where they are, only the touch
+		// area grows. The centre gap between down and up is left alone.
+		fillPairGap(zones[0], zones[1]);
+		fillPairGap(zones[2], zones[3]);
+	}
+
+	/**
+	 * Makes both zones cover the entire gap between them, so the gap belongs to
+	 * the two arrows at once (and to nothing else - neither zone grows into the
+	 * other one's body or into the centre of the screen).
+	 */
+	function fillPairGap(a:MobileTouchZone, b:MobileTouchZone):Void
+	{
+		if (a == null || b == null) return;
+		var gap:Float = b.x - (a.x + a.width);
+		if (gap <= 0) return;
+		a.hitboxPadRight = gap;
+		b.hitboxPadLeft = gap;
 	}
 
 	/**

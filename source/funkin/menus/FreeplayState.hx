@@ -628,6 +628,7 @@ class FreeplayState extends MusicBeatState
 
 	public function changeSelection(change:Int = 0, force:Bool = false) {
 		if (change == 0 && !force) return;
+		if (songs.length == 0) return;
 
 		var event = event("onChangeSelection", EventManager.get(MenuChangeEvent).recycle(curSelected, FlxMath.wrap(curSelected + change, 0, songs.length-1), change));
 		if (event.cancelled) return;
@@ -679,6 +680,12 @@ class FreeplayState extends MusicBeatState
 
 	function updateCurDifficulties() {
 		curDiffMetaKeys.resize(0);
+		// the list can legitimately be empty (no readable song metadata yet) -
+		// never index into it blindly, this used to be a Null Object Reference
+		if (songs.length == 0 || curSelected < 0 || curSelected >= songs.length || songs[curSelected] == null) {
+			curDifficulties = [];
+			return;
+		}
 		curDifficulties = songs[curSelected].difficulties.copy();
 		for (i in 0...curDifficulties.length) curDiffMetaKeys.push(null);
 		
@@ -718,14 +725,21 @@ class FreeplaySonglist {
 		var totalSongsFound:Array<String> = [];
 		var mods:Array<IModsAssetLibrary> = ModsFolder.getLoadedModsLibs(true);
 		// addon songs appear lower than the mod's main music now
-		while (mods[0].modName != (ModsFolder.currentModFolder ?? 'assets')) {
-			final thisMod = mods.pop();
-			mods.insert(0, thisMod);
-		}
+		// (bounded rotation - the old unbounded loop spun forever whenever the
+		// current mod folder wasn't in the list, which is the normal case on
+		// Android where there are no mods at all)
+		var rotate:Int = mods.length;
+		while (rotate-- > 0 && mods.length > 0 && mods[0] != null
+			&& mods[0].modName != (ModsFolder.currentModFolder ?? 'assets'))
+			mods.insert(0, mods.pop());
 		if (source != BOTH) {
 			var i:Int = 0;
 			while (i < mods.length) {
 				final thisMod = mods[i];
+				if (thisMod == null) {
+					mods.remove(thisMod);
+					continue;
+				}
 				if (
 					((source == MODS) && (thisMod.modName == 'assets'))
 					|| ((source == SOURCE) && (thisMod.modName != 'assets'))
@@ -736,10 +750,18 @@ class FreeplaySonglist {
 		}
 		var i:Int = 0;
 		while (i < mods.length) {
-			final modLib:ModsFolderLibrary = cast mods[i++];
-			if (modLib == null) { i++; continue; }
+			final rawMod:IModsAssetLibrary = mods[i++];
+			if (rawMod == null) continue;
+			// `exists()` lives on AssetLibrary while `getFolders()` lives on the
+			// interface. On Android the base library is an EmbeddedAssetsLibrary
+			// instead of a ModsFolderLibrary, so the old downcast to that
+			// concrete class dispatched through the wrong vtable and produced an
+			// empty / one-entry song list.
+			if (!(rawMod is lime.utils.AssetLibrary)) continue;
+			final modLib:lime.utils.AssetLibrary = cast rawMod;
+			final modsLib:IModsAssetLibrary = rawMod;
 
-			final modName = modLib.modName;
+			final modName = modsLib.modName;
 			var songsFound:Array<String> = [];
 
 			if (useTxt) {
@@ -756,10 +778,10 @@ class FreeplaySonglist {
 			}
 			if (songsFound.length < 1 || !useTxt) {
 				// only scan the songs folder in this library (assets/ is automatically replaced)
-				var songDirs = modLib.getFolders('assets/' + startDir);
+				var songDirs = modsLib.getFolders('assets/' + startDir);
 				function scanForSongs(a:Array<Dynamic>, startDir:String, ?multiScan:Bool = false) {
 					for (i in a) {
-						var subs = modLib.getFolders('$startDir$i/');
+						var subs = modsLib.getFolders('$startDir$i/');
 						if (isSubSongDirectory(subs)) {
 							if (multiScan) scanForSongs(subs, '$startDir$i/');
 							else songsFound.push(StringTools.trim(i + '/'));
@@ -775,8 +797,19 @@ class FreeplaySonglist {
 		totalSongsFound = totalSongsFound.filter(a -> a.endsWith('/'))
 			.concat(totalSongsFound.filter(a -> !a.endsWith('/')));
 		if (totalSongsFound.length > 0) {
-			for (s in totalSongsFound) songs.push(Chart.loadChartMeta(startDir.substr('songs/'.length) + s, source == MODS));
-			return false;
+			var loadedAny:Bool = false;
+			for (s in totalSongsFound) {
+				final meta = Chart.loadChartMeta(startDir.substr('songs/'.length) + s, source == MODS);
+				// a song without readable metadata must never end up as a null
+				// entry - FreeplayState crashes on `songs[i].name` / `.difficulties`
+				if (meta == null) {
+					Logs.warn('Skipping freeplay song with no metadata: $s', "FreeplaySonglist");
+					continue;
+				}
+				songs.push(meta);
+				loadedAny = true;
+			}
+			return !loadedAny;
 		}
 		return true;
 	}

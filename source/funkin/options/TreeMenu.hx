@@ -39,6 +39,9 @@ class TreeMenu extends UIState {
 	var __drawer:TreeMenuDrawer;
 	var __treeCreated:Bool = false;
 
+	/** Official V-Slice animated back button (only added when touch controls are on). */
+	public var backButton:funkin.menus.ui.BackButton = null;
+
 	public function new(?exitCallback:TreeMenu->Void,
 		scriptsAllowed:Bool = true, ?scriptName:String)
 	{
@@ -80,6 +83,9 @@ class TreeMenu extends UIState {
 		menuChanged();
 
 		__treeCreated = true;
+
+		// Official V-Slice animated back button (touch screens only).
+		backButton = addBackButton(exit, -1, -1, null, 0.7);
 	}
 
 	public function updateMenuPositions(fromIndex:Int = 0, cameraScroll = false) {

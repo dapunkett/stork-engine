@@ -186,6 +186,18 @@ class NoteHoldCover extends FlxSprite
 
 		cameras = strum.lastDrawCameras;
 		scrollFactor.set(strum.scrollFactor.x, strum.scrollFactor.y);
-		setPosition(strum.x + 0.5 * (strum.width - width) + X_OFFSET, strum.y + 0.5 * (strum.height - height) + Y_OFFSET);
+
+		// In downscroll the HUD camera MIRRORS every sprite's Y position
+		// (unless it's blacklisted in `noFlip`). The cover follows its mirrored
+		// strum, so its offset has to be mirrored too - otherwise the glow ends
+		// up ABOVE the receptor instead of sitting on it. Upscroll never
+		// mirrors, so this changes nothing there.
+		var yOff:Float = Y_OFFSET;
+		var playState = PlayState.instance;
+		var hud = playState != null ? playState.camHUD : null;
+		if (hud != null && hud.downscroll && (hud.noFlip == null || hud.noFlip.indexOf(strum) == -1))
+			yOff = -Y_OFFSET;
+
+		setPosition(strum.x + 0.5 * (strum.width - width) + X_OFFSET, strum.y + 0.5 * (strum.height - height) + yOff);
 	}
 }

@@ -122,6 +122,13 @@ class StrumLine extends FlxTypedGroup<Strum> {
 	**/
 	public var strumScale:Float = 1;
 
+	/**
+	 * Set by the mobile "Arrows" layout (`MobileControls.applyOfficialLayout`):
+	 * the official game shrinks this strumline into a small receptor row
+	 * ("mini mode") pinned to the top of the screen, hiding its notes and covers.
+	 */
+	public var miniMode:Bool = false;
+
 	public function new(characters:Array<Character>, startingPos:FlxPoint, strumScale:Float, cpu:Bool = false, opponentSide:Bool = true, ?controls:Controls, ?vocalPrefix:String = "") {
 		super();
 		this.characters = characters;

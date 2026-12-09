@@ -151,6 +151,10 @@ class MobileHitbox extends FlxSpriteGroup
 		var xPos:Float = Math.floor((FlxG.width - (hintWidth + noteSpacing) * 4) / 2);
 		var yPos:Float = Math.floor(FlxG.height - hintHeight - 24);
 
+		// these buttons sit ON the receptors, so they get a higher alpha floor
+		// than the generic schemes - the opacity slider still raises them further
+		var buttonAlpha:Float = Math.max(opacity, 0.45);
+
 		for (dir in 0...4)
 		{
 			var rect:FlxRect = (arrowRects != null && dir < arrowRects.length) ? arrowRects[dir] : null;
@@ -158,7 +162,7 @@ class MobileHitbox extends FlxSpriteGroup
 			var y:Float = (rect != null) ? rect.y + rect.height * 0.5 - hintHeight * 0.5 : yPos;
 
 			var graphic = MobileTouchZone.makeArrowButtonGraphic(hintWidth, hintHeight, COLORS[dir], dir);
-			addZone(new MobileTouchZone(x, y, controlFor(dir, keyCount), graphic, null, 0, opacity));
+			addZone(new MobileTouchZone(x, y, controlFor(dir, keyCount), graphic, null, 0, buttonAlpha));
 		}
 	}
 

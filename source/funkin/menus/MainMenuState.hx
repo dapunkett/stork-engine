@@ -93,6 +93,17 @@ class MainMenuState extends MusicBeatState
 		add(devModeWarning);
 		devModeWarning.scrollFactor.set();
 		devModeWarning.alpha = 0;
+
+		// Official V-Slice animated back button (touch screens only).
+		addBackButton(goBackToTitle, -1, -1, null, 1.0);
+	}
+
+	function goBackToTitle():Void
+	{
+		if (selectedSomethin)
+			return;
+		selectedSomethin = true;
+		FlxG.switchState(new TitleState());
 	}
 
 	var selectedSomethin:Bool = false;

@@ -102,6 +102,11 @@ class TitleState extends MusicBeatState
 	{
 		var pressedEnter:Bool = FlxG.keys.justPressed.ENTER;
 
+		// V-Slice style: clicking/tapping anywhere on the screen starts the game
+		// (and skips the intro texts). Touches reach this through TouchMouseEmulation.
+		if (FlxG.mouse.justPressed)
+			pressedEnter = true;
+
 		#if mobile
 		for (touch in FlxG.touches.list)
 		{

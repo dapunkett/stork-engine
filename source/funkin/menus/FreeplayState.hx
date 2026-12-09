@@ -57,6 +57,16 @@ class FreeplayState extends MusicBeatState
 	public var curCoopMode:Int = 0;
 
 	/**
+	 * Official V-Slice animated back button (only added when touch controls are on).
+	 */
+	public var backButton:funkin.menus.ui.BackButton = null;
+
+	/**
+	 * Prevents double state switches while a transition/back animation is running.
+	 */
+	public var transitioning:Bool = false;
+
+	/**
 	 * Text containing the score info (PERSONAL BEST: 0)
 	 */
 	public var scoreText:FlxText;
@@ -208,6 +218,18 @@ class FreeplayState extends MusicBeatState
 		changeCoopMode(0, true);
 
 		interpColor = new FlxInterpolateColor(bg.color);
+
+		// Official V-Slice animated back button (touch screens only).
+		backButton = addBackButton(goBack, -1, -1, null, 0.3);
+	}
+
+	function goBack():Void
+	{
+		if (transitioning)
+			return;
+		transitioning = true;
+		CoolUtil.playMenuSFX(CANCEL, 0.7);
+		FlxG.switchState(new MainMenuState());
 	}
 
 	#if PRELOAD_ALL
@@ -247,6 +269,10 @@ class FreeplayState extends MusicBeatState
 	{
 		super.update(elapsed);
 
+		__tapOnCurrentSong = false;
+		if (__scrollSfxCooldown > 0)
+			__scrollSfxCooldown -= elapsed;
+
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
 		{
 			FlxG.sound.music.volume += 0.5 * elapsed;
@@ -269,15 +295,7 @@ class FreeplayState extends MusicBeatState
 			changeCoopMode((controls.CHANGE_MODE ? 1 : 0)); // TODO: make this configurable
 			// putting it before so that its actually smooth
 
-			if (FlxG.mouse.justPressed && grpSongs != null) {
-				for (index => sprite in grpSongs.members) {
-					if (curSelected != index && FlxG.mouse.overlaps(sprite)) {
-						changeSelection(index - curSelected);
-						selectedAnotherSong = true;
-						break;
-					}
-				}
-			}
+			selectedAnotherSong = updateTouchDrag();
 
 			updateOptionsAlpha();
 		}
@@ -329,8 +347,9 @@ class FreeplayState extends MusicBeatState
 		}
 		#end
 
-		if (controls.BACK || FlxG.mouse.justPressedRight)
+		if (!transitioning && (controls.BACK || FlxG.mouse.justPressedRight))
 		{
+			transitioning = true;
 			CoolUtil.playMenuSFX(CANCEL, 0.7);
 			FlxG.switchState(new MainMenuState());
 		}
@@ -340,8 +359,7 @@ class FreeplayState extends MusicBeatState
 			convertChart();
 		#end
 
-		if ((controls.ACCEPT || (!selectedAnotherSong && FlxG.mouse.justPressed && grpSongs?.members[curSelected] != null
-			&& FlxG.mouse.overlaps(grpSongs.members[curSelected]))) #if PRELOAD_ALL && !dontPlaySongThisFrame #end)
+		if ((controls.ACCEPT || (!selectedAnotherSong && __tapOnCurrentSong && grpSongs?.members[curSelected] != null)) #if PRELOAD_ALL && !dontPlaySongThisFrame #end)
 		{
 			select();
 		}
@@ -372,6 +390,8 @@ class FreeplayState extends MusicBeatState
 	 * Selects the current song.
 	 */
 	public function select() {
+		if (transitioning) return;
+
 		updateCoopModes();
 
 		if (curDifficulties.length == 0) return;
@@ -379,6 +399,8 @@ class FreeplayState extends MusicBeatState
 		var event = event("onSelect", EventManager.get(FreeplaySongSelectEvent).recycle(curSong.name, curDifficulties[curDifficulty], curSong.variant, __opponentMode, __coopMode));
 
 		if (event.cancelled) return;
+
+		transitioning = true;
 
 		#if PRELOAD_ALL
 		autoplayShouldPlay = false;
@@ -489,6 +511,121 @@ class FreeplayState extends MusicBeatState
 	 * @param change How much to change
 	 * @param force Force the change, even if `change` is equal to 0.
 	 */
+	/** Distance (px) a touch/mouse has to move before it counts as a list drag. */
+	static inline var TOUCH_DRAG_THRESHOLD:Float = 24;
+	/** Distance (px) of dragging that moves the song selection by one entry. */
+	static inline var TOUCH_DRAG_STEP:Float = 156; // 1.3 * Alphabet.itemHeight
+
+	var __dragOriginY:Float = -1;
+	var __dragLastY:Float = 0;
+	var __dragAccum:Float = 0;
+	var __dragging:Bool = false;
+	var __pendingClickSong:Int = -1;
+	var __tapOnCurrentSong:Bool = false;
+
+	/** Throttles the scroll SFX so dragging doesn't machine-gun the sound. */
+	var __scrollSfxCooldown:Float = 0;
+
+	/** A drag-driven selection change (throttled sound). */
+	function dragChangeSelection(change:Int):Void
+	{
+		changeSelection(change);
+		__scrollSfxCooldown = 0.15;
+	}
+
+	/**
+	 * Touch/mouse scrolling for the song list (V-Slice style), plus tap-to-select.
+	 *
+	 * - dragging the list up/down changes the selection (one song per 156px)
+	 * - a tap (press + release without dragging) selects the song under the finger
+	 *
+	 * @return `true` when a *different* song got selected by the tap, so the
+	 *         regular accept handler must not fire that same frame.
+	 */
+	function updateTouchDrag():Bool
+	{
+		// The animated back button owns its own clicks.
+		if (backButton != null && (backButton.holding || backButton.confirming))
+		{
+			resetDrag();
+			return false;
+		}
+
+		if (FlxG.mouse.justPressed)
+		{
+			__dragOriginY = __dragLastY = FlxG.mouse.y;
+			__dragAccum = 0;
+			__dragging = false;
+			__pendingClickSong = -1;
+
+			if (grpSongs != null)
+				for (index => sprite in grpSongs.members)
+					if (sprite != null && FlxG.mouse.overlaps(sprite))
+					{
+						__pendingClickSong = index;
+						break;
+					}
+		}
+
+		if (FlxG.mouse.pressed && __dragOriginY >= 0)
+		{
+			if (!__dragging && Math.abs(FlxG.mouse.y - __dragOriginY) > TOUCH_DRAG_THRESHOLD)
+				__dragging = true;
+
+			if (__dragging)
+			{
+				var dy = FlxG.mouse.y - __dragLastY;
+				__dragLastY = FlxG.mouse.y;
+				__dragAccum += dy;
+
+				// Finger moved down -> the list moves up (previous songs).
+				// NOTE: consume the accumulator in the SAME direction it grew,
+				// otherwise this loop never ends (it used to invert the sign).
+				var steps:Int = 0;
+				while (Math.abs(__dragAccum) >= TOUCH_DRAG_STEP && steps < 5)
+				{
+					steps++;
+					if (__dragAccum > 0)
+					{
+						__dragAccum -= TOUCH_DRAG_STEP;
+						dragChangeSelection(-1);
+					}
+					else
+					{
+						__dragAccum += TOUCH_DRAG_STEP;
+						dragChangeSelection(1);
+					}
+				}
+			}
+		}
+
+		if (__dragOriginY >= 0 && (FlxG.mouse.justReleased || !FlxG.mouse.pressed))
+		{
+			if (!__dragging && __pendingClickSong >= 0)
+			{
+				if (__pendingClickSong != curSelected)
+				{
+					changeSelection(__pendingClickSong - curSelected);
+					resetDrag();
+					return true;
+				}
+				__tapOnCurrentSong = true;
+			}
+			resetDrag();
+		}
+
+		return false;
+	}
+
+	function resetDrag():Void
+	{
+		__dragOriginY = -1;
+		__dragLastY = 0;
+		__dragAccum = 0;
+		__dragging = false;
+		__pendingClickSong = -1;
+	}
+
 	public function changeSelection(change:Int = 0, force:Bool = false) {
 		if (change == 0 && !force) return;
 
@@ -496,7 +633,7 @@ class FreeplayState extends MusicBeatState
 		if (event.cancelled) return;
 
 		curSelected = event.value;
-		if (event.playMenuSFX) CoolUtil.playMenuSFX(SCROLL, 0.7);
+		if (event.playMenuSFX && __scrollSfxCooldown <= 0) CoolUtil.playMenuSFX(SCROLL, 0.7);
 
 		var prevDiff = curDifficulties[curDifficulty], prevVariant = curDiffMetaKeys[curDifficulty];
 		updateCurDifficulties();

@@ -57,6 +57,14 @@ class HoldCoverHandler extends FlxTypedGroup<NoteHoldCover>
 			var strumLine = strum.strumLine;
 			if (strumLine == null || strumLine.notes == null) continue;
 
+			// mini mode (official mobile "Arrows" layout): the opponent only
+			// shows its small receptors up top, so its covers stay hidden too
+			if (strumLine.miniMode)
+			{
+				if (cover.state != HoldCoverState.IDLE) cover.hide();
+				continue;
+			}
+
 			// if the strumline got hidden, hide the cover immediately
 			if (!strumLine.visible || !strum.exists || !strum.visible)
 			{

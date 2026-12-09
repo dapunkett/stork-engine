@@ -13,7 +13,10 @@ import funkin.backend.system.GraphicCacheSprite;
 import funkin.backend.system.framerate.Framerate;
 import funkin.backend.system.interfaces.IBeatReceiver;
 import funkin.backend.system.interfaces.IBeatCancellableReceiver;
+import funkin.menus.ui.BackButton;
+import funkin.options.Options;
 import funkin.options.PlayerSettings;
+import flixel.util.FlxColor;
 
 /**
  * Base class for all the states.
@@ -189,6 +192,34 @@ class MusicBeatState extends FlxState implements IBeatCancellableReceiver
 			skipTransIn = false;
 			skipTransOut = false;
 		}
+	}
+
+	/**
+	 * Adds the official V-Slice style animated back button to this state.
+	 *
+	 * Returns `null` (and adds nothing) when touch controls are disabled, so
+	 * desktop keeps using the regular BACK key.
+	 *
+	 * Passing negative `x`/`y` places the button at the official V-Slice corner
+	 * position (`FlxG.width - 230`, `FlxG.height - 200`).
+	 *
+	 * @param callback Called once the button's confirm animation finishes.
+	 * @param restingOpacity Opacity while the button isn't hovered (official: 1.0 on the main menu, 0.7 elsewhere).
+	 */
+	public function addBackButton(callback:Void->Void, x:Float = -1, y:Float = -1, ?color:FlxColor, restingOpacity:Float = 1):BackButton
+	{
+		if (!Options.touchControls || callback == null)
+			return null;
+
+		if (x < 0)
+			x = FlxG.width - 230;
+		if (y < 0)
+			y = FlxG.height - 200;
+
+		var button = new BackButton(x, y, color, callback, restingOpacity);
+		button.ID = 9999; // keep it above everything else in the member list
+		add(button);
+		return button;
 	}
 
 	public function startTransition(?newState:FlxState, skipSubStates:Bool = false):Bool {

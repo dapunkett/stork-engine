@@ -2,9 +2,14 @@ package funkin.mobile;
 
 import flixel.FlxCamera;
 import flixel.FlxG;
+import flixel.FlxSprite;
 import flixel.group.FlxSpriteGroup;
 import flixel.math.FlxPoint;
 import flixel.math.FlxRect;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import funkin.backend.assets.Paths;
+import funkin.game.Note;
 import funkin.game.PlayState;
 import funkin.game.Strum;
 import funkin.game.StrumLine;
@@ -34,6 +39,20 @@ class MobileControls extends FlxSpriteGroup
 	public static inline var PAUSE_CONTROL:String = "__PAUSE__";
 	static inline var PAUSE_BUTTON_SIZE:Int = 64;
 
+	/** Official `pauseCircle` idle scale + alpha (`PauseSubState`). */
+	static inline var PAUSE_CIRCLE_SCALE_X:Float = 0.84;
+	static inline var PAUSE_CIRCLE_SCALE_Y:Float = 0.8;
+	static inline var PAUSE_CIRCLE_ALPHA:Float = 0.1;
+
+	/** Left margin used to pin the mini opponent row to the top-left corner. */
+	static inline var MINI_CORNER_MARGIN:Float = 40;
+
+	/**
+	 * The official confirm animation is frames 6..32 at 24fps = 1.125s long;
+	 * the pause menu opens halfway through it (0.5625s).
+	 */
+	static inline var PAUSE_CONFIRM_SECONDS:Float = ((32 - 6 + 1) / 24) * 0.5;
+
 	// control name -> state, read by `Strum`
 	static var held:Map<String, Bool> = new Map();
 	static var justPressed:Map<String, Bool> = new Map();
@@ -43,10 +62,14 @@ class MobileControls extends FlxSpriteGroup
 	var ownership:Map<Int, MobileTouchZone> = new Map();
 	var prevHeld:Map<String, Bool> = new Map();
 	var prevPauseDown:Bool = false;
+	var opponentNotesHidden:Bool = false;
+	var layoutApplied:Bool = false;
+	var pauseConfirmDelay:Float = 0;
 
 	public var strumLine:StrumLine = null;
 	public var hitbox:MobileHitbox;
 	public var pauseZone:MobileTouchZone;
+	public var pauseCircle:FlxSprite;
 	public var touchCam:FlxCamera;
 
 	/** Set to false while input shouldn't be read at all (used by the static bridge). */
@@ -64,8 +87,12 @@ class MobileControls extends FlxSpriteGroup
 		strumLine = findPlayerStrumLine(ps);
 
 		// like the official V-Slice game, the "Arrows" scheme pins the strumline
-		// to the bottom of the screen (downscroll is forced while it's active)
-		if (ps != null && Options.touchHitboxScheme == 0) ps.downscroll = true;
+		// to the bottom of the screen (downscroll is forced while it's active).
+		// The actual layout (`initNoteHitbox()`) and the button build wait for
+		// the first `processInput()`: the strumlines only get their receptors in
+		// `PlayState.create()` AFTER this object is constructed.
+		if (ps != null && Options.touchHitboxScheme == 0)
+			ps.downscroll = true;
 
 		touchCam = new FlxCamera();
 		touchCam.bgColor.alpha = 0;
@@ -77,15 +104,42 @@ class MobileControls extends FlxSpriteGroup
 		hitbox = new MobileHitbox();
 		add(hitbox);
 
-		var pauseGraphic = MobileTouchZone.makePauseGraphic(PAUSE_BUTTON_SIZE);
-		pauseZone = new MobileTouchZone(FlxG.width - PAUSE_BUTTON_SIZE - 12, 12, PAUSE_CONTROL, pauseGraphic, null, 0,
-			Options.touchHitboxAlpha);
+		// the official V-Slice pause button: the `pauseCircle` backdrop sits
+		// behind the `pauseButton` sparrow sprite, with the same 0.8 scale and
+		// 35px top/right margins `PlayState` uses in the official game
+		pauseCircle = new FlxSprite();
+		pauseCircle.loadGraphic(Paths.image('pauseCircle'));
+		pauseCircle.scale.set(PAUSE_CIRCLE_SCALE_X, PAUSE_CIRCLE_SCALE_Y);
+		pauseCircle.updateHitbox();
+		pauseCircle.alpha = PAUSE_CIRCLE_ALPHA;
+		pauseCircle.scrollFactor.set();
+		pauseCircle.solid = false;
+		pauseCircle.immovable = true;
+		#if FLX_DEBUG
+		pauseCircle.ignoreDrawDebug = true;
+		#end
+		add(pauseCircle);
+
+		pauseZone = new MobileTouchZone(0, 0, PAUSE_CONTROL, null, null, 0, 1);
+		pauseZone.frames = Paths.getSparrowAtlas('pauseButton');
+		pauseZone.animation.addByIndices('idle', 'pause', [0], '', 24, false);
+		pauseZone.animation.addByIndices('hold', 'pause', [5], '', 24, false);
+		// official V-Slice confirm animation: frames 6..32 at 24fps
+		// (`PauseSubState.createPauseButton`), 27 frames = 1.125s long
+		pauseZone.animation.addByIndices('confirm', 'pause', [for (i in 6...33) i], '', 24, false);
+		pauseZone.animation.play('idle');
+		pauseZone.animatedPress = true;
+		pauseZone.scale.set(0.8, 0.8);
+		pauseZone.updateHitbox();
+		pauseZone.setPosition((FlxG.width - pauseZone.width) - 35, 35);
 		add(pauseZone);
 
-		rebuildLayout();
+		// center the circle on the button (official math)
+		pauseCircle.setPosition((pauseZone.x + pauseZone.width * 0.5) - pauseCircle.width * 0.5,
+			(pauseZone.y + pauseZone.height * 0.5) - pauseCircle.height * 0.5);
 
-		// no per frame work needed, `processInput()` is called manually by PlayState
-		active = false;
+		// `processInput()` is still driven manually by PlayState, but the group
+		// stays active so the pause button's confirm animation can play its frames
 	}
 
 	// ---------------------------------------------------------------------
@@ -131,8 +185,14 @@ class MobileControls extends FlxSpriteGroup
 		var rects:Array<FlxRect> = (Options.touchHitboxScheme == 0) ? receptorRects() : null;
 		hitbox.rebuild(Options.touchHitboxScheme, Options.touchHitboxAlpha, keyCount(), rects);
 
-		pauseZone.baseAlpha = Options.touchHitboxAlpha;
-		if (!pauseZone.isDown) pauseZone.alpha = Options.touchHitboxAlpha;
+		// keep the pause button usable even when the opacity slider sits at 0
+		// (the official pause button ignores the slider - it's always fully visible)
+		if (!pauseZone.animatedPress)
+		{
+			var pauseAlpha:Float = Math.max(Options.touchHitboxAlpha, 0.3);
+			pauseZone.baseAlpha = pauseAlpha;
+			if (!pauseZone.isDown) pauseZone.alpha = pauseAlpha;
+		}
 	}
 
 	/**
@@ -209,6 +269,157 @@ class MobileControls extends FlxSpriteGroup
 	}
 
 	// ---------------------------------------------------------------------
+	// Official mobile layout (`initNoteHitbox` / `enterMiniMode`)
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Port of the official V-Slice `initNoteHitbox()`: while the "Arrows"
+	 * scheme is active the player's strumline gets centered horizontally and
+	 * the opponent is shrunk into the small "mini mode" receptor row that the
+	 * official game pins to the top left of the screen.
+	 */
+	function applyOfficialLayout(ps:PlayState):Void
+	{
+		if (strumLine == null || strumLine.members == null || strumLine.members.length != 4) return;
+		if (ps.strumLines == null) return;
+
+		// the player's row gets laid out exactly like the official V-Slice
+		// `initNoteHitbox()` + `Strumline.getXPos()` (two thumb pairs with a
+		// bigger gap in the middle); every CPU row with 4 keys (the opponent,
+		// or an extra spectator line some charts define) goes mini in the corner
+		placeLikeVSlice(strumLine);
+		for (line in ps.strumLines)
+		{
+			if (line == null || line == strumLine) continue;
+			if (line.cpu && line.members != null && line.members.length == 4)
+				miniStrumLine(line);
+		}
+	}
+
+	/**
+	 * Centers a strumline horizontally. Notes follow the receptors on their
+	 * own, and so do the touch buttons (`followReceptors()`).
+	 */
+	function centerStrumLine(line:StrumLine):Void
+	{
+		var n:Int = line.members.length;
+		if (n == 0) return;
+
+		var first:Strum = line.members[0];
+		var last:Strum = line.members[n - 1];
+		if (first == null || last == null) return;
+
+		var rowWidth:Float = (last.x + last.width) - first.x;
+		var shift:Float = (FlxG.width - rowWidth) * 0.5 - first.x;
+		if (Math.abs(shift) < 1) return;
+
+		for (strum in line.members)
+			if (strum != null) strum.x += shift;
+	}
+
+	/**
+	 * The official V-Slice `PlayState.initNoteHitbox()` + `Strumline.getXPos()`
+	 * layout: the four receptors split into two thumb pairs (LEFT/DOWN pulled
+	 * left, UP/RIGHT pulled right - a bigger gap opens in the middle) and the
+	 * row is centered with the official +48px offset. The touch buttons and the
+	 * notes follow the receptors.
+	 */
+	function placeLikeVSlice(line:StrumLine):Void
+	{
+		var n:Int = line.members.length;
+		if (n != 4) return;
+
+		// the exact formulas the official game uses (resolution independent)
+		var amplification:Float = (FlxG.width / FlxG.height) / (FlxG.initialWidth / FlxG.initialHeight);
+		var strumlineScale:Float = ((FlxG.height / FlxG.width) * 1.95) * amplification;
+		var noteSpacingScale:Float = ((FlxG.height / FlxG.width) * 2.8) * amplification;
+		var spacing:Float = Note.swagWidth * noteSpacingScale * strumlineScale;
+		var pos:Float = 35 * (FlxG.width / FlxG.height) / (FlxG.initialWidth / FlxG.initialHeight);
+
+		var startX:Float = (FlxG.width - (n * spacing)) * 0.5 + 48;
+
+		for (i in 0...n)
+		{
+			var strum:Strum = line.members[i];
+			if (strum == null) continue;
+
+			var offset:Float = switch (i)
+			{
+				case 1: -(pos * 2) + spacing;
+				case 2: pos + (2 * spacing);
+				case 3: pos + (3 * spacing);
+				default: -pos * 2;
+			};
+			strum.x = startX + offset;
+		}
+	}
+
+	/**
+	 * Official `Strumline.enterMiniMode(0.4)`: the opponent's receptors are
+	 * scaled down and packed into a compact row that keeps its center, and the
+	 * strumline is added to `camHUD.noFlip` so the downscroll camera leaves it
+	 * pinned at the top of the screen. Y is left alone on purpose - the intro
+	 * tween owns it.
+	 */
+	function miniStrumLine(line:StrumLine):Void
+	{
+		var n:Int = line.members.length;
+		if (n == 0) return;
+
+		var first:Strum = line.members[0];
+		var last:Strum = line.members[n - 1];
+		if (first == null || last == null) return;
+
+		var oldSpacing:Float = (n > 1 && line.members[1] != null) ? line.members[1].x - first.x : 0;
+
+		for (strum in line.members)
+		{
+			if (strum == null) continue;
+			strum.scale.set(strum.scale.x * 0.4, strum.scale.y * 0.4);
+			strum.updateHitbox();
+		}
+
+		var newSpacing:Float = oldSpacing * 0.4;
+		// pinned flush to the left edge (top-left corner) instead of keeping
+		// the row's original center, like the reference screenshot
+		var newStart:Float = MINI_CORNER_MARGIN;
+		for (i in 0...n)
+		{
+			var strum:Strum = line.members[i];
+			if (strum != null) strum.x = newStart + newSpacing * i;
+		}
+
+		line.miniMode = true;
+
+		var ps:PlayState = PlayState.instance;
+		if (ps != null && ps.camHUD != null)
+		{
+			if (ps.camHUD.noFlip == null) ps.camHUD.noFlip = [];
+			for (strum in line.members)
+				if (strum != null && ps.camHUD.noFlip.indexOf(strum) == -1)
+					ps.camHUD.noFlip.push(strum);
+		}
+	}
+
+	/**
+	 * The opponent's notes are generated after this object is created
+	 * (`PlayState` calls `generate()` post-create), so mini mode hides them on
+	 * the first input pass, before the first frame gets drawn.
+	 */
+	function hideOpponentNotes():Void
+	{
+		var ps:PlayState = PlayState.instance;
+		if (ps == null || ps.strumLines == null) return;
+
+		for (line in ps.strumLines)
+		{
+			if (line == null || !line.miniMode || line.notes == null) continue;
+			for (note in line.notes.members)
+				if (note != null) note.visible = false;
+		}
+	}
+
+	// ---------------------------------------------------------------------
 	// Input
 	// ---------------------------------------------------------------------
 
@@ -218,6 +429,18 @@ class MobileControls extends FlxSpriteGroup
 	public function processInput():Void
 	{
 		pauseTapped = false;
+
+		// the pause button plays its confirm animation first, the menu opens
+		// halfway through it (`PAUSE_CONFIRM_SECONDS`)
+		if (pauseConfirmDelay > 0)
+		{
+			pauseConfirmDelay -= FlxG.elapsed;
+			if (pauseConfirmDelay <= 0)
+			{
+				pauseConfirmDelay = 0;
+				pauseTapped = true;
+			}
+		}
 
 		var ps:PlayState = PlayState.instance;
 		if (ps == null)
@@ -232,15 +455,40 @@ class MobileControls extends FlxSpriteGroup
 		visible = true;
 		pauseZone.visible = true;
 
+		// `PlayState.create()` generates the strum receptors AFTER this object's
+		// constructor runs, so the official layout + the touch button build are
+		// deferred to this first input pass (before the first frame is drawn)
+		if (!layoutApplied)
+		{
+			layoutApplied = true;
+			if (Options.touchHitboxScheme == 0) applyOfficialLayout(ps);
+			rebuildLayout();
+		}
+
+		// mini mode hides the opponent's notes once they've been generated
+		if (!opponentNotesHidden)
+		{
+			opponentNotesHidden = true;
+			hideOpponentNotes();
+		}
+
 		var blocked:Bool = ps.inCutscene || ps.paused;
 		hitbox.visible = !blocked;
 
 		if (blocked)
 		{
+			// a cutscene takes over: drop any pending pause tap
+			pauseConfirmDelay = 0;
 			// only the pause button stays interactive
 			processPointers([pauseZone], false);
 			return;
 		}
+
+		// the confirm animation ended without the menu opening, or the menu was
+		// opened mid-animation: put the button back on its idle frame
+		if (pauseConfirmDelay <= 0 && !pauseZone.isDown && pauseZone.animation != null
+			&& pauseZone.animation.name == "confirm")
+			pauseZone.animation.play("idle");
 
 		followReceptors();
 		processPointers(buildZoneList(), true);
@@ -370,15 +618,44 @@ class MobileControls extends FlxSpriteGroup
 			}
 		}
 
-		pauseTapped = down && !prevPauseDown;
+		var tapped:Bool = down && !prevPauseDown;
 		prevPauseDown = down;
 		pauseZone.setDown(down);
+
+		if (tapped)
+		{
+			// official press feedback: the circle pops, the confirm animation
+			// plays, and `pauseTapped` only fires halfway through it (the tick
+			// lives at the top of `processInput`)
+			pauseZone.animation.play('confirm');
+			pulsePauseCircle();
+			pauseConfirmDelay = PAUSE_CONFIRM_SECONDS;
+		}
+	}
+
+	/**
+	 * Official press feedback (`PauseSubState.openPauseMenu`): the circle pops
+	 * out behind the button and fades back to its idle state.
+	 */
+	function pulsePauseCircle():Void
+	{
+		if (pauseCircle == null) return;
+
+		FlxTween.cancelTweensOf(pauseCircle);
+		FlxTween.cancelTweensOf(pauseCircle.scale);
+
+		pauseCircle.scale.set(PAUSE_CIRCLE_SCALE_X * 1.4, PAUSE_CIRCLE_SCALE_Y * 1.4);
+		pauseCircle.alpha = 0.4;
+		FlxTween.tween(pauseCircle.scale, {x: PAUSE_CIRCLE_SCALE_X, y: PAUSE_CIRCLE_SCALE_Y}, 0.4,
+			{ease: FlxEase.backInOut});
+		FlxTween.tween(pauseCircle, {alpha: PAUSE_CIRCLE_ALPHA}, 0.6, {ease: FlxEase.quartOut});
 	}
 
 	function resetInput():Void
 	{
 		ownership = new Map();
 		prevHeld = new Map();
+		pauseConfirmDelay = 0;
 
 		clearMap(held);
 		clearMap(justPressed);
@@ -404,6 +681,17 @@ class MobileControls extends FlxSpriteGroup
 	{
 		var ps:PlayState = PlayState.instance;
 		visible = ps != null && !ps.paused && !ps.inCutscene && enabled;
+
+		// while the pause menu covers us: drop a pending confirm tap (the menu
+		// can also be opened with the keyboard) and put the button back on its
+		// idle frame so it's clean when we come back
+		if (ps != null && ps.paused)
+		{
+			pauseConfirmDelay = 0;
+			if (pauseZone != null && pauseZone.animation != null && pauseZone.animation.name == "confirm")
+				pauseZone.animation.play("idle");
+		}
+
 		if (visible) super.draw();
 	}
 

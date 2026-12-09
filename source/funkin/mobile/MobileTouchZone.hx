@@ -39,6 +39,13 @@ class MobileTouchZone extends FlxSprite
 	/** The alpha the zone rests at. */
 	public var baseAlpha:Float = BASE_ALPHA;
 
+	/**
+	 * When true the zone doesn't flash its alpha while pressed, it plays its
+	 * `hold`/`idle` frame animations instead (used by the official pause button,
+	 * which swaps to the `pause0005` frame while held).
+	 */
+	public var animatedPress:Bool = false;
+
 	public function new(X:Float = 0, Y:Float = 0, control:String = "", graphic:FlxGraphic, ?polygon:Array<Float>, radius:Float = 0, alpha:Float = MobileTouchZone.BASE_ALPHA)
 	{
 		super(X, Y);
@@ -85,6 +92,17 @@ class MobileTouchZone extends FlxSprite
 	{
 		if (isDown == value) return;
 		isDown = value;
+
+		if (animatedPress)
+		{
+			// the confirm animation owns the button until it finishes - the
+			// ownership bookkeeping re-runs setDown every frame and would
+			// otherwise stomp it back to `hold`/`idle`
+			if (animation != null && animation.name == "confirm" && !animation.finished) return;
+			if (animation != null) animation.play(value ? "hold" : "idle");
+			return;
+		}
+
 		alpha = value ? Math.min(1, baseAlpha + 0.4) : baseAlpha;
 	}
 
@@ -276,8 +294,8 @@ class MobileTouchZone extends FlxSprite
 	{
 		var shape:Shape = new Shape();
 
-		// subtle rounded backdrop so the button reads as a button on any stage
-		shape.graphics.beginFill(0x000000, 0.3);
+		// dark rounded backdrop so the button reads as a button on any stage
+		shape.graphics.beginFill(0x000000, 0.55);
 		shape.graphics.drawRoundRect(0, 0, width, height, height * 0.18, height * 0.18);
 		shape.graphics.endFill();
 
@@ -304,8 +322,8 @@ class MobileTouchZone extends FlxSprite
 		var cy:Float = height * 0.5;
 		var scale:Float = Math.min(width, height) * 0.86;
 
-		shape.graphics.lineStyle(Math.max(2, scale * 0.06), 0xFFFFFF, 0.95);
-		shape.graphics.beginFill(color.rgb, 0.9);
+		shape.graphics.lineStyle(Math.max(4, scale * 0.1), 0xFFFFFF, 1);
+		shape.graphics.beginFill(color.rgb, 1);
 		var firstX:Float = 0;
 		var firstY:Float = 0;
 		for (i in 0...Std.int(base.length / 2))

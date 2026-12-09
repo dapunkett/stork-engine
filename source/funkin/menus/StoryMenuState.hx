@@ -48,6 +48,9 @@ class StoryMenuState extends MusicBeatState {
 
 	public var canSelect:Bool = true;
 
+	/** Official V-Slice animated back button (only added when touch controls are on). */
+	public var backButton:funkin.menus.ui.BackButton = null;
+
 	public var weekSprites:FlxTypedGroup<MenuItem>;
 	public var characterSprites:FlxTypedGroup<FunkinSprite>;
 
@@ -137,6 +140,9 @@ class StoryMenuState extends MusicBeatState {
 
 		DiscordUtil.call("onMenuLoaded", ["Story Menu"]);
 		CoolUtil.playMenuSong();
+
+		// Official V-Slice animated back button (touch screens only).
+		backButton = addBackButton(goBack, -1, FlxG.height - 170, null, 0.7);
 	}
 
 	var __lastDifficultyTween:FlxTween;
@@ -150,14 +156,14 @@ class StoryMenuState extends MusicBeatState {
 			if (leftArrow != null && leftArrow.exists) leftArrow.animation.play(controls.LEFT ? 'press' : 'idle');
 			if (rightArrow != null && rightArrow.exists) rightArrow.animation.play(controls.RIGHT ? 'press' : 'idle');
 
-			if (controls.BACK || FlxG.mouse.justPressedRight) {
+			if (canSelect && (controls.BACK || FlxG.mouse.justPressedRight)) {
 				goBack();
 			}
 
 			changeDifficulty((controls.LEFT_P ? -1 : 0) + (controls.RIGHT_P ? 1 : 0));
 			changeWeek((controls.UP_P ? -1 : 0) + (controls.DOWN_P ? 1 : 0) - FlxG.mouse.wheel);
 
-			if (FlxG.mouse.justPressed) {
+			if (FlxG.mouse.justPressed && (backButton == null || !(backButton.holding || backButton.confirming))) {
 				if (leftArrow != null && leftArrow.exists && FlxG.mouse.overlaps(leftArrow)) {
 					leftArrow.animation.play('press');
 					changeDifficulty(-1);

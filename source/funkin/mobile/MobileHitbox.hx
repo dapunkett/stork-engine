@@ -39,6 +39,20 @@ class MobileHitbox extends FlxSpriteGroup
 	}
 
 	/**
+	 * On mobile the touch zones stay fully tappable, but their graphics are not
+	 * drawn - the receptors and the notes themselves show where to tap.
+	 * Desktop builds (used to preview the schemes) keep drawing them.
+	 */
+	override public function draw():Void
+	{
+		#if mobile
+		return;
+		#else
+		super.draw();
+		#end
+	}
+
+	/**
 	 * Throws away the current layout and builds the requested one.
 	 * @param arrowRects receptor rectangles (game space), only used by the "Arrows" scheme.
 	 */

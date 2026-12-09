@@ -227,7 +227,25 @@ class AssetsLibraryList extends AssetLibrary {
 		}
 		#end
 
+		#if android
+		// Android packs every asset inside the APK: there is no real "./assets"
+		// folder to scan, so directory listings (songs, languages, ...) come from
+		// the embedded asset manifest instead of sys.FileSystem.
+		//
+		// It has to be registered exactly like ModsFolder.prepareModLibrary does
+		// (an openfl AssetLibrary with the real implementation in `__proxy`),
+		// because Flags.load() and getCleanLibrary() unwrap `__proxy` and treat a
+		// missing one as a null library (Null Object Reference in Flags.load).
+		var embeddedLib = new EmbeddedAssetsLibrary();
+		var embeddedOpenLib:openfl.utils.AssetLibrary = ModsFolder.prepareLibrary('assets', true);
+		@:privateAccess
+		embeddedOpenLib.__proxy = embeddedLib;
+		embeddedOpenLib.tag = SOURCE;
+		embeddedLib.tag = SOURCE;
+		__defaultLibraries.push(embeddedOpenLib);
+		#else
 		__defaultLibraries.push(ModsFolder.loadLibraryFromFolder('assets', rootDirectory, true, null, SOURCE));
+		#end
 
 		#end
 

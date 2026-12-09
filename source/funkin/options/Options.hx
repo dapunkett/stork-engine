@@ -132,7 +132,8 @@ class Options
 	/**
 	 * TOUCH CONTROLS
 	 */
-	public static var touchControls:Bool = false;
+	// mobile builds always run with touch controls enabled
+	public static var touchControls:Bool = #if mobile true #else false #end;
 	public static var touchHitboxScheme:Int = 0;
 	public static var touchHitboxAlpha:Float = 0.3;
 
@@ -275,6 +276,11 @@ class Options
 		if (__save == null) __save = new FlxSave();
 		__save.bind(name, path);
 		__load();
+
+		// touch controls are not optional on mobile
+		#if mobile
+		touchControls = true;
+		#end
 
 		if (!__eventAdded) {
 			Lib.application.onExit.add(function(i:Int) {

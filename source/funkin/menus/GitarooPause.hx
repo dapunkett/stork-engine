@@ -20,6 +20,8 @@ class GitarooPause extends MusicBeatState
 			FlxG.sound.music.stop();
 
 		var bg:FlxSprite = new FlxSprite().loadAnimatedGraphic(Paths.image('menus/pauseAlt/pauseBG'));
+		// covers any screen aspect (the game follows the phone now)
+		CoolUtil.coverScreen(bg);
 		add(bg);
 
 		var bf:FlxSprite = new FlxSprite(0, 30);

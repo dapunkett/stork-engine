@@ -8,6 +8,29 @@ class FunkinRatioScaleMode extends RatioScaleMode {
 
 	public override function updateGameSize(Width:Int, Height:Int):Void
 	{
+		#if android
+		// Follow the device aspect ratio exactly so the game fills the whole
+		// screen: no black bars, no stretching and no cropped UI. Only the
+		// logical width changes (720 height stays), so every layout that reads
+		// `FlxG.width` - strumlines, menus, the mobile hitboxes - follows the
+		// phone automatically and touch positions stay pixel exact.
+		if (Width > 0 && Height > 0 && FlxG.initialHeight > 0)
+		{
+			final target:Int = Std.int(Math.max(480, Math.round(FlxG.initialHeight * (Width / Height))));
+			// Writing `width` can go through `set_width`, which calls
+			// `FlxG.game.onResize()` and lands back here - so only write when
+			// the value actually changes, which bounds the recursion to one
+			// extra pass. `gameSize`/`applyGameSize` are idempotent, so the
+			// inner pass finishing first is harmless.
+			if (this.width != target)
+				this.width = target;
+			gameSize.x = Width;
+			gameSize.y = Height;
+			applyGameSize();
+			return;
+		}
+		#end
+
 		var ratio:Float = width / height;
 		var realRatio:Float = Width / Height;
 
@@ -28,6 +51,16 @@ class FunkinRatioScaleMode extends RatioScaleMode {
 			gameSize.x = Math.floor(gameSize.y * ratio);
 		}
 
+		applyGameSize();
+	}
+
+	/**
+	 * Pushes the computed game size into the cameras and `FlxG.width/height`.
+	 * The camera check runs against the *previous* size, which is what makes a
+	 * width change (1280 -> phone width) propagate to already created cameras.
+	 */
+	function applyGameSize():Void
+	{
 		@:privateAccess {
 
 			for(c in FlxG.cameras.list) {

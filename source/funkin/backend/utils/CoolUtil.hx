@@ -1487,6 +1487,27 @@ final class CoolUtil
 		return toProperty.setValue(fromProperty.getValue());
 	}
 
+	/**
+	 * Scales a backdrop so it covers the whole screen at any aspect ratio.
+	 *
+	 * The game follows the device aspect ratio on phones now (no black bars),
+	 * so a plain 16:9 menu image no longer reaches the right edge by itself.
+	 * Keeps the image's aspect ratio and centres it, safe to call again on a
+	 * resize.
+	 */
+	public static function coverScreen(bg:FlxSprite, margin:Float = 1.0):Void
+	{
+		if (bg == null || bg.width <= 0 || bg.height <= 0) return;
+
+		var scale:Float = Math.max(FlxG.width / bg.width, FlxG.height / bg.height);
+		if (margin > 1) scale *= margin;
+		if (!(scale > 0) || Math.isNaN(scale)) return;
+
+		bg.setGraphicSize(Std.int(Math.ceil(bg.width * scale)), Std.int(Math.ceil(bg.height * scale)));
+		bg.updateHitbox();
+		bg.screenCenter();
+	}
+
 }
 
 class PropertyInfo {

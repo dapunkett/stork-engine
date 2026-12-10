@@ -22,6 +22,12 @@ class RatingManager
 	{
 		var usedPreset = preset != null ? preset : WindowPreset.DEFAULT;
 		hitWindows = HitWindowData.getWindows(usedPreset);
+		#if mobile
+		// Fingers land a hair earlier/later than a keyboard does, so widen the
+		// sick window a little (37.8ms -> 45ms, the V-Slice value). Anything
+		// past that still judges as good, so only ~7ms of extra forgiveness.
+		hitWindows.set("sick", 45.0);
+		#end
 		initDefaultData(hitWindows);
 	}
 

@@ -60,6 +60,24 @@ class TreeMenuScreen extends FlxSpriteGroup {
 	var curFloatOption:ITreeFloatOption;
 	var __firstFrame:Bool = true;
 
+	// Pointer (mouse AND touch - TouchMouseEmulation feeds touches into the
+	// mouse) drag scrolling, since phones have no mouse wheel.
+	var pointerDown:Bool = false;
+	var pointerDragged:Bool = false;
+	var pointerReleased:Bool = false;
+	var pointerCandidate:Int = -1;
+	var pointerStartY:Float = 0;
+	var pointerStartX:Float = 0;
+	var pointerLastY:Float = 0;
+	var pointerDragAccum:Float = 0;
+	var pointerSfxCool:Float = 0;
+	var muteScrollSfx:Bool = false;
+
+	/** Pixels of movement before a press turns into a scroll instead of a tap. */
+	static inline var POINTER_DRAG_THRESHOLD:Float = 20;
+	/** Seconds between the scroll ticks played while dragging. */
+	static inline var POINTER_SFX_COOLDOWN:Float = 0.12;
+
 	public function new(name:String, desc:String, prefix:String = "", ?objects:Array<FlxSprite>) {
 		super();
 		this.prefix = prefix;
@@ -97,18 +115,27 @@ class TreeMenuScreen extends FlxSpriteGroup {
 			var change = (upTurboControl.activated ? -1 : 0) + (downTurboControl.activated ? 1 : 0) - FlxG.mouse.wheel, mouseControl = false;
 			// The animated back button owns its own clicks.
 			var backHeld:Bool = parent?.backButton != null && (parent.backButton.holding || parent.backButton.confirming);
-			if (FlxG.mouse.justPressed && !backHeld) {
-				for (i in CoolUtil.maxInt(curSelected - 3, 0)...CoolUtil.minInt(curSelected + 4, length))
-					if (i != curSelected && members[i] != null && mouseOverlaps(members[i])) {
-						change = i - curSelected;
-						mouseControl = true;
-						break;
-					}
+
+			// Touch/mouse drag scrolling - phones have no mouse wheel. A tap
+			// still selects the option under the finger, but only on release
+			// and only if the finger never travelled far enough to scroll.
+			var dragChange:Int = updatePointer(elapsed, backHeld);
+			if (dragChange != 0) {
+				change += dragChange;
+				mouseControl = true;
 			}
+			else if (pointerReleased && pointerCandidate >= 0 && pointerCandidate != curSelected) {
+				// tap on a different item -> jump to it
+				change = pointerCandidate - curSelected;
+				mouseControl = true;
+			}
+
+			var tapSelect:Bool = pointerReleased && !pointerDragged && pointerCandidate >= 0 && pointerCandidate == curSelected;
+
 			changeSelection(change);
 
 			if (length > 0 && curOption != null) {
-				if (controls.ACCEPT || (!mouseControl && !backHeld && FlxG.mouse.justPressed && mouseOverlaps(members[curSelected]))) curOption.select();
+				if (controls.ACCEPT || tapSelect) curOption.select();
 				if (curFloatOption != null) {
 					if (controls.LEFT) curFloatOption.changeValue(-elapsed);
 					if (controls.RIGHT) curFloatOption.changeValue(elapsed);
@@ -178,7 +205,87 @@ class TreeMenuScreen extends FlxSpriteGroup {
 		}
 		updateMenuDesc();
 
-		CoolUtil.playMenuSFX(SCROLL);
+		if (!muteScrollSfx) CoolUtil.playMenuSFX(SCROLL);
+	}
+
+	/**
+	 * Tracks the pointer for taps and drag scrolling.
+	 *
+	 * A press starts a gesture: if the finger stays put (or moves mostly
+	 * sideways, so sliders keep working) it is a tap, otherwise the list
+	 * scrolls one item every time the finger travels one item height.
+	 *
+	 * @return how many items the drag wants to move the selection by
+	 *         (positive = down the list, negative = up), 0 when not dragging.
+	 */
+	function updatePointer(elapsed:Float, backHeld:Bool):Int
+	{
+		pointerReleased = false;
+		muteScrollSfx = false;
+		if (pointerSfxCool > 0) pointerSfxCool -= elapsed;
+
+		// the animated back button swallows everything while it is held/confirming
+		if (backHeld) {
+			pointerDown = false;
+			pointerDragged = false;
+			return 0;
+		}
+
+		if (FlxG.mouse.justPressed) {
+			pointerDown = true;
+			pointerDragged = false;
+			pointerCandidate = itemAtPointer();
+			pointerStartX = FlxG.mouse.x;
+			pointerStartY = pointerLastY = FlxG.mouse.y;
+			pointerDragAccum = 0;
+		}
+
+		if (!pointerDown) return 0;
+
+		if (!FlxG.mouse.pressed) {
+			pointerDown = false;
+			pointerReleased = true;
+			return 0;
+		}
+
+		if (!pointerDragged) {
+			var dx:Float = FlxG.mouse.x - pointerStartX;
+			var dy:Float = FlxG.mouse.y - pointerStartY;
+			// vertical-dominant movement only, so horizontal slider drags are left alone
+			if (Math.abs(dy) < POINTER_DRAG_THRESHOLD || Math.abs(dy) < Math.abs(dx)) return 0;
+			pointerDragged = true;
+			pointerLastY = pointerStartY;
+			pointerDragAccum = 0;
+		}
+
+		pointerDragAccum += FlxG.mouse.y - pointerLastY;
+		pointerLastY = FlxG.mouse.y;
+
+		var step:Float = (members[curSelected] != null ? members[curSelected].height : 0);
+		if (!(step > 0)) step = 70;
+
+		var steps:Int = 0;
+		while (pointerDragAccum >= step && steps < 5) { pointerDragAccum -= step; steps++; }
+		while (pointerDragAccum <= -step && steps < 5) { pointerDragAccum += step; steps--; }
+		if (steps == 0) return 0;
+
+		// one scroll tick per gesture, then one every cooldown while dragging
+		muteScrollSfx = pointerSfxCool > 0;
+		pointerSfxCool = POINTER_SFX_COOLDOWN;
+
+		// finger moves down -> the list moves down -> the selection goes up
+		return -steps;
+	}
+
+	/** Index of the option sitting under the finger/mouse, -1 if there is none. */
+	function itemAtPointer():Int
+	{
+		for (i in 0...length) {
+			var object:FlxSprite = members[i];
+			if (object == null || object is Separator) continue;
+			if (mouseOverlaps(object)) return i;
+		}
+		return -1;
 	}
 
 	public function updateMenuDesc(?customTxt:String) {

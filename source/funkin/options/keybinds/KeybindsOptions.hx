@@ -166,9 +166,8 @@ class KeybindsOptions extends MusicBeatSubstate {
 		coloredBG = new FlxSprite(-80).loadAnimatedGraphic(Paths.image('menus/menuDesat'));
 		for(bg in [bg, coloredBG]) {
 			bg.scrollFactor.set();
-			bg.scale.set(1.15, 1.15);
-			bg.updateHitbox();
-			bg.screenCenter();
+			// covers any screen aspect (the game follows the phone now)
+			CoolUtil.coverScreen(bg, 1.15);
 			bg.antialiasing = true;
 			add(bg);
 		}

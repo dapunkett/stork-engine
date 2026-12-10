@@ -129,6 +129,14 @@ class FreeplayState extends MusicBeatState
 	 */
 	public var interpColor:FlxInterpolateColor;
 
+	#if mobile
+	/**
+	 * Phones keep one fixed backdrop colour (BF's icon blue) instead of the
+	 * per-song tint - the automatic colouring made the menu flash around.
+	 */
+	public static inline var MOBILE_BG_COLOR:FlxColor = 0xFF2FA9C9;
+	#end
+
 	public var upTurboControl:TurboControls;
 	public var downTurboControl:TurboControls;
 	public var turboBasics:Array<TurboBasic>;
@@ -169,9 +177,16 @@ class FreeplayState extends MusicBeatState
 		// LOAD CHARACTERS
 
 		bg = new FlxSprite(0, 0).loadAnimatedGraphic(Paths.image('menus/menuDesat'));
+		#if mobile
+		// fixed BF icon blue, no per-song tinting on phones
+		bg.color = MOBILE_BG_COLOR;
+		#else
 		if (songs.length > 0)
 			bg.color = songs[0].color;
+		#end
 		bg.antialiasing = true;
+		// covers any screen aspect (the game follows the phone now)
+		CoolUtil.coverScreen(bg);
 		add(bg);
 
 		grpSongs = new FlxTypedGroup<Alphabet>();
@@ -308,8 +323,10 @@ class FreeplayState extends MusicBeatState
 		scoreText.x = coopText.x = scoreBG.x + 4;
 		diffText.x = Std.int(scoreBG.x + ((scoreBG.width - diffText.width) / 2));
 
+		#if !mobile
 		interpColor.fpsLerpTo(curSong.color, 0.0625);
 		bg.color = interpColor.color;
+		#end
 
 		#if PRELOAD_ALL
 		var dontPlaySongThisFrame = false;

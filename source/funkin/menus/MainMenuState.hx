@@ -51,9 +51,8 @@ class MainMenuState extends MusicBeatState
 
 		for(bg in [bg, magenta]) {
 			bg.scrollFactor.set(0, 0.18);
-			bg.scale.set(1.15, 1.15);
-			bg.updateHitbox();
-			bg.screenCenter();
+			// covers any screen aspect (the game follows the phone now)
+			CoolUtil.coverScreen(bg, 1.15);
 			bg.antialiasing = true;
 		}
 

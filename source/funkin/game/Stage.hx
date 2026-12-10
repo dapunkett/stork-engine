@@ -92,7 +92,10 @@ class Stage extends FlxBasic implements IBeatReceiver {
 			if (PlayState.instance == state) {
 				if(xml.has.startCamPosX) PlayState.instance.camFollow.x = startCam.x;
 				if(xml.has.startCamPosY) PlayState.instance.camFollow.y = startCam.y;
-				if(xml.has.zoom) PlayState.instance.defaultCamZoom = defaultZoom;
+				if(xml.has.zoom)
+					// the game camera follows the phone's screen now, so keep
+					// the framing identical to the PC build (see screenZoomFactor)
+					PlayState.instance.defaultCamZoom = #if android defaultZoom * PlayState.screenZoomFactor() #else defaultZoom #end;
 			}
 			if (xml.has.folder) {
 				spritesParentFolder = xml.att.folder;

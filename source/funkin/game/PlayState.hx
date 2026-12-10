@@ -403,10 +403,29 @@ class PlayState extends MusicBeatState
 	 */
 	public static var campaignHits:Map<String, Int> = [];
 
+	#if android
+	/**
+	 * Ratio between the logical screen height and the reference window height.
+	 *
+	 * The phone layout keeps the logical height at 720 and only widens the
+	 * logical width to match the device aspect, so this is `1` in practice -
+	 * the game camera then sees exactly the same vertical slice of the stage
+	 * as the PC build (characters stay the same size) and only extra width on
+	 * unusually wide screens. It only ever leaves `1` if something changes the
+	 * logical height, in which case the game camera has to zoom to match.
+	 */
+	public static function screenZoomFactor():Float
+	{
+		var reference:Float = FlxG.initialHeight;
+		var factor:Float = reference > 0 ? FlxG.height / reference : 1;
+		return (factor > 0 && Math.isFinite(factor)) ? factor : 1;
+	}
+	#end
+
 	/**
 	 * Camera zoom at which the game lerps to.
 	 */
-	public var defaultCamZoom:Float = Flags.DEFAULT_CAM_ZOOM;
+	public var defaultCamZoom:Float = Flags.DEFAULT_CAM_ZOOM #if android * screenZoomFactor() #end;
 	/**
 	 * Speed at which the game camera zoom lerps to.
 	 */
@@ -1821,13 +1840,13 @@ class PlayState extends MusicBeatState
 				}
 			case "Add Camera Zoom":
 				var camera:FlxCamera = event.params[1] == "camHUD" ? camHUD : camGame;
-				camera.zoom += event.params[0];
+				camera.zoom += event.params[0] #if android * (camera == camHUD ? 1 : screenZoomFactor()) #end;
 			case "Camera Bop":
 				if (Options.camZoomOnBeat) {
 					if (useCamZoomMult) {
 						camZoomingMult += event.params[0];
 					} else {
-						FlxG.camera.zoom += event.params[0] * camZoomingStrength;
+						FlxG.camera.zoom += event.params[0] * camZoomingStrength #if android * screenZoomFactor() #end;
 						camHUD.zoom += event.params[0] * camZoomingStrength;
 					}
 				}
@@ -1839,6 +1858,13 @@ class PlayState extends MusicBeatState
 
 				var finalZoom:Float = event.params[1] * (event.params[6] == 'direct' ? FlxCamera.defaultZoom : stage.defaultZoom);
 				if (event.params[7] == true) finalZoom *= cam.zoom;
+				#if android
+				// Absolute game-camera zooms are authored against the 1280x720
+				// reference window, so scale them like the rest of the game
+				// camera. Relative ones already carry the factor via cam.zoom,
+				// and the HUD camera draws at screen coordinates.
+				if (cam != camHUD && event.params[7] != true) finalZoom *= screenZoomFactor();
+				#end
 
 				if (event.params[0] == false) {
 					cam.zoom = finalZoom;

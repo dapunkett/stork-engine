@@ -3,6 +3,7 @@ package funkin.menus;
 import flixel.sound.FlxSoundData;
 import flixel.sound.FlxSound;
 import flixel.text.FlxText;
+import flixel.tweens.FlxTween;
 import flixel.util.FlxColor;
 import funkin.backend.chart.Chart;
 import funkin.backend.chart.ChartData.ChartMetaData;
@@ -73,6 +74,9 @@ class FreeplayState extends MusicBeatState
 
 	/**
 	 * Text containing the current difficulty (< HARD >)
+	 *
+	 * Kept for scripts/events, but it is **not** added to the state anymore -
+	 * the difficulty is shown by the Story-style arrow selector instead.
 	 */
 	public var diffText:FlxText;
 
@@ -80,6 +84,49 @@ class FreeplayState extends MusicBeatState
 	 * Text containing the current coop/opponent mode ([KEYBINDS] Co-Op mode)
 	 */
 	public var coopText:FlxText;
+
+	// ---------------------------------------------------------------------
+	// Story-menu style difficulty selector (same arrows + difficulty art)
+	// ---------------------------------------------------------------------
+
+	/** Red backdrop the difficulty art sits on. */
+	public var diffBox:FlxSprite;
+	/** Left arrow (Story's `menus/storymenu/assets` atlas). */
+	public var diffLeftArrow:FlxSprite;
+	/** Right arrow (Story's `menus/storymenu/assets` atlas). */
+	public var diffRightArrow:FlxSprite;
+	/** Sprite currently showing the difficulty art. */
+	public var diffImageFront:FlxSprite;
+	/** Sprite the incoming difficulty art animates into. */
+	public var diffImageBack:FlxSprite;
+
+	var __diffTweens:Array<FlxTween> = [];
+	/** Difficulty name currently drawn by `diffImageFront`. */
+	var __diffShownName:String = null;
+	/** Seconds left before the pressed arrow returns to its idle frame. */
+	var __diffArrowHold:Float = 0;
+	/** Horizontal drag state for the difficulty selector. */
+	var __diffDragX:Float = 0;
+	var __diffDragY:Float = 0;
+	var __diffDragActive:Bool = false;
+
+	static inline var DIFF_BOX_WIDTH:Int = 240;
+	static inline var DIFF_BOX_HEIGHT:Int = 116;
+	static inline var DIFF_ARROW_GAP:Float = 10;
+	static inline var DIFF_BOX_MARGIN:Int = 24;
+	/** Never upscale the difficulty art past this (native art is small). */
+	static inline var DIFF_IMAGE_MAX_SCALE:Float = 1.35;
+	/** Seconds a difficulty change takes (official V-Slice value). */
+	static inline var DIFF_TRANSITION_TIME:Float = 0.2;
+	/**
+	 * How far the art slides in/out, in pixels.
+	 * Official FreeplayState uses 410 (90 -> 500 / -320).
+	 */
+	static inline var DIFF_SLIDE_DISTANCE:Float = 410;
+	/** Seconds the press frame is held before going back to idle. */
+	static inline var DIFF_ARROW_HOLD:Float = 0.15;
+	/** Pixels of horizontal travel before a press counts as a swipe. */
+	static inline var DIFF_SWIPE_THRESHOLD:Float = 40;
 
 	/**
 	 * Currently lerped score. Is updated to go towards `intendedScore`.
@@ -221,13 +268,17 @@ class FreeplayState extends MusicBeatState
 
 		diffText = new FlxText(scoreText.x, scoreText.y + 36, 0, "", 24);
 		diffText.font = scoreText.font;
-		add(diffText);
+		// NOTE: intentionally NOT added - the Story-style arrow selector below
+		// is the only place the difficulty is shown now.
 
 		coopText = new FlxText(diffText.x, diffText.y + diffText.height + 2, 0, "", 24);
 		coopText.font = scoreText.font;
 		add(coopText);
 
 		add(scoreText);
+
+		// Story difficulty selector, parked on the right under the score panel.
+		buildDiffSelector();
 
 		changeSelection(0, true);
 		changeCoopMode(0, true);
@@ -288,6 +339,20 @@ class FreeplayState extends MusicBeatState
 		if (__scrollSfxCooldown > 0)
 			__scrollSfxCooldown -= elapsed;
 
+		// The difficulty arrows only have a single press frame, so hold it for
+		// a moment before dropping back to idle.
+		if (__diffArrowHold > 0)
+		{
+			__diffArrowHold -= elapsed;
+			if (__diffArrowHold <= 0)
+			{
+				if (diffLeftArrow != null && diffLeftArrow.animation != null && diffLeftArrow.animation.name == 'press')
+					diffLeftArrow.animation.play('idle');
+				if (diffRightArrow != null && diffRightArrow.animation != null && diffRightArrow.animation.name == 'press')
+					diffRightArrow.animation.play('idle');
+			}
+		}
+
 		if (FlxG.sound.music != null && FlxG.sound.music.volume < 0.7)
 		{
 			FlxG.sound.music.volume += 0.5 * elapsed;
@@ -310,13 +375,15 @@ class FreeplayState extends MusicBeatState
 			changeCoopMode((controls.CHANGE_MODE ? 1 : 0)); // TODO: make this configurable
 			// putting it before so that its actually smooth
 
+			updateDiffSwipe();
 			selectedAnotherSong = updateTouchDrag();
 
 			updateOptionsAlpha();
 		}
 
 		scoreText.text = TEXT_FREEPLAY_SCORE.format([Math.round(lerpScore)]);
-		scoreBG.scale.set(MathUtil.maxSmart(diffText.width, scoreText.width, coopText.width) + 8, (coopText.visible ? coopText.y + coopText.height : 66));
+		// diffText is not on screen anymore, so it must not widen the panel.
+		scoreBG.scale.set(MathUtil.maxSmart(scoreText.width, coopText.width) + 8, (coopText.visible ? coopText.y + coopText.height : 66));
 		scoreBG.updateHitbox();
 		scoreBG.x = FlxG.width - scoreBG.width;
 
@@ -383,6 +450,7 @@ class FreeplayState extends MusicBeatState
 	}
 
 	override function destroy() {
+		cancelDiffTweens();
 		for (basic in turboBasics) basic.destroy();
 		super.destroy();
 	}
@@ -467,6 +535,289 @@ class FreeplayState extends MusicBeatState
 
 		var text = validDifficulties ? curDifficulties[curDifficulty].toUpperCase() + (curSong != songs[curSelected] ? ' (${curSong.variant.toUpperCase()})' : '') : '-';
 		diffText.text = curDifficulties.length > 1 ? '< $text >' : text;
+
+		if (change != 0)
+			pressDiffArrow(change < 0 ? diffLeftArrow : diffRightArrow);
+		refreshDiffSelector(change);
+	}
+
+	// ---------------------------------------------------------------------
+	// Story-style difficulty selector
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Builds the selector: Story's left/right arrows plus a red box holding the
+	 * Story difficulty art. Positioned once, right aligned to the screen and
+	 * parked roughly half way down, exactly where the old text used to point.
+	 */
+	function buildDiffSelector():Void
+	{
+		// Purely a layout/touch anchor - it is fully transparent so nothing
+		// sits behind the difficulty art.
+		diffBox = new FlxSprite().makeGraphic(DIFF_BOX_WIDTH, DIFF_BOX_HEIGHT, 0x00000000);
+
+		diffImageBack = makeDiffImage();
+		diffImageFront = makeDiffImage();
+		diffLeftArrow = makeDiffArrow('left');
+		diffRightArrow = makeDiffArrow('right');
+
+		for (spr in [diffBox, diffImageBack, diffImageFront, diffLeftArrow, diffRightArrow])
+		{
+			spr.scrollFactor.set(0, 0);
+			add(spr);
+		}
+
+		layoutDiffSelector();
+	}
+
+	function makeDiffImage():FlxSprite
+	{
+		var spr = new FlxSprite();
+		spr.visible = false;
+		spr.antialiasing = true;
+		return spr;
+	}
+
+	function makeDiffArrow(dir:String):FlxSprite
+	{
+		var arrow = new FlxSprite();
+		var frames = Paths.getFrames('menus/storymenu/assets');
+		if (frames != null)
+		{
+			arrow.frames = frames;
+			arrow.animation.addByPrefix('idle', 'arrow $dir');
+			arrow.animation.addByPrefix('press', 'arrow push $dir', 24, false);
+			arrow.animation.play('idle');
+			arrow.updateHitbox();
+		}
+		arrow.antialiasing = true;
+		return arrow;
+	}
+
+	/** Static layout - the box sits right of centre, under the score panel. */
+	function layoutDiffSelector():Void
+	{
+		if (diffBox == null || diffLeftArrow == null || diffRightArrow == null) return;
+
+		var arrowW = Math.max(diffLeftArrow.width, diffRightArrow.width);
+		var arrowH = Math.max(diffLeftArrow.height, diffRightArrow.height);
+		var totalW = arrowW + DIFF_ARROW_GAP + DIFF_BOX_WIDTH + DIFF_ARROW_GAP + arrowW;
+		var totalH = Math.max(DIFF_BOX_HEIGHT, arrowH);
+
+		var left = FlxG.width - DIFF_BOX_MARGIN - totalW;
+		var top = FlxG.height * 0.43 - totalH * 0.5;
+
+		diffLeftArrow.setPosition(left, top + (totalH - diffLeftArrow.height) * 0.5);
+		diffBox.setPosition(left + arrowW + DIFF_ARROW_GAP, top + (totalH - DIFF_BOX_HEIGHT) * 0.5);
+		diffRightArrow.setPosition(diffBox.x + diffBox.width + DIFF_ARROW_GAP, top + (totalH - diffRightArrow.height) * 0.5);
+
+		centerDiffImage(diffImageFront);
+		centerDiffImage(diffImageBack);
+	}
+
+	function centerDiffImage(sprite:FlxSprite):Void
+	{
+		if (sprite == null || diffBox == null) return;
+		sprite.x = diffBox.x + (diffBox.width - sprite.width) * 0.5;
+		sprite.y = diffBox.y + (diffBox.height - sprite.height) * 0.5;
+	}
+
+	function overlapsDiffSelector():Bool
+	{
+		if (diffBox == null || !diffBox.visible || diffLeftArrow == null || diffRightArrow == null) return false;
+		return FlxG.mouse.overlaps(diffBox) || FlxG.mouse.overlaps(diffLeftArrow) || FlxG.mouse.overlaps(diffRightArrow);
+	}
+
+	function setDiffSelectorVisible(value:Bool):Void
+	{
+		if (diffBox == null) return;
+		diffBox.visible = value;
+		diffLeftArrow.visible = value;
+		diffRightArrow.visible = value;
+		if (!value)
+		{
+			if (diffImageFront != null) diffImageFront.visible = false;
+			if (diffImageBack != null) diffImageBack.visible = false;
+		}
+	}
+
+	function pressDiffArrow(arrow:FlxSprite):Void
+	{
+		if (arrow == null || arrow.animation == null || diffBox == null || !diffBox.visible) return;
+		arrow.animation.play('press', true);
+		__diffArrowHold = DIFF_ARROW_HOLD;
+	}
+
+	/** Loads a difficulty PNG into `sprite` and fits it inside the red box. */
+	function loadDiffGraphic(sprite:FlxSprite, name:String):Bool
+	{
+		if (sprite == null) return false;
+
+		var path = Paths.image('menus/storymenu/difficulties/${name.toLowerCase()}');
+		if (path == null || !Assets.exists(path)) return false;
+
+		sprite.loadGraphic(path);
+
+		var fit = Math.min((DIFF_BOX_WIDTH - 24) / sprite.frameWidth, (DIFF_BOX_HEIGHT - 20) / sprite.frameHeight);
+		if (fit > DIFF_IMAGE_MAX_SCALE) fit = DIFF_IMAGE_MAX_SCALE;
+		sprite.scale.set(fit, fit);
+		sprite.updateHitbox();
+		return true;
+	}
+
+	function cancelDiffTweens():Void
+	{
+		for (tween in __diffTweens)
+			if (tween != null) tween.cancel();
+		__diffTweens.resize(0);
+	}
+
+	/**
+	 * Swaps the difficulty art exactly like the official V-Slice Freeplay:
+	 * the new art slides in from the side it belongs to while the old one
+	 * slides out the other way - both over 0.2s with `FlxEase.circInOut`.
+	 * The incoming art also starts at alpha 0.5 and pops to full after a
+	 * single frame, just like the original. No rotation anywhere.
+	 *
+	 * `dir == 0` means the song changed instead of the difficulty, which
+	 * swaps the art with no animation at all.
+	 */
+	function refreshDiffSelector(dir:Int):Void
+	{
+		if (diffBox == null) return;
+
+		var name:String = null;
+		if (curDifficulties != null && curDifficulty >= 0 && curDifficulty < curDifficulties.length)
+			name = curDifficulties[curDifficulty];
+
+		if (name == null || name == "")
+		{
+			cancelDiffTweens();
+			setDiffSelectorVisible(false);
+			__diffShownName = null;
+			return;
+		}
+
+		if (name == __diffShownName)
+		{
+			setDiffSelectorVisible(true);
+			return;
+		}
+
+		cancelDiffTweens();
+		// A cancelled entry tween can leave the outgoing art half transparent.
+		if (diffImageFront != null) diffImageFront.alpha = 1;
+
+		var outgoing = diffImageFront;
+		var incoming = diffImageBack;
+
+		if (!loadDiffGraphic(incoming, name))
+		{
+			// No art for this difficulty - don't leave an empty box around.
+			incoming.visible = false;
+			setDiffSelectorVisible(false);
+			__diffShownName = null;
+			return;
+		}
+
+		setDiffSelectorVisible(true);
+
+		var cx = diffBox.x + diffBox.width * 0.5;
+		var cy = diffBox.y + diffBox.height * 0.5;
+		var restX = cx - incoming.width * 0.5;
+		var restY = cy - incoming.height * 0.5;
+
+		incoming.y = restY;
+		incoming.angle = 0;
+		incoming.visible = true;
+
+		var slide = dir != 0 && outgoing != null && outgoing != incoming && outgoing.visible;
+
+		if (slide)
+		{
+			// Official FreeplayState: next -> the new art comes from the right
+			// and the old one leaves to the left, prev -> the exact opposite.
+			var slideBy = DIFF_SLIDE_DISTANCE * dir;
+
+			incoming.x = restX + slideBy;
+			incoming.alpha = 0.5;
+
+			var outRestX = cx - outgoing.width * 0.5;
+			__diffTweens.push(FlxTween.tween(outgoing, {x: outRestX - slideBy}, DIFF_TRANSITION_TIME, {
+				ease: FlxEase.circInOut,
+				onComplete: _ -> {
+					outgoing.visible = false;
+					outgoing.x = outRestX;
+					outgoing.angle = 0;
+				}
+			}));
+			__diffTweens.push(FlxTween.tween(incoming, {x: restX}, DIFF_TRANSITION_TIME, {ease: FlxEase.circInOut}));
+			// Official: hold alpha at 0.5 for exactly one frame, then snap to 1.
+			__diffTweens.push(FlxTween.tween(incoming, {alpha: 1}, 0.001, {startDelay: 1 / 24}));
+		}
+		else
+		{
+			// The song changed instead of the difficulty: plain swap.
+			incoming.x = restX;
+			incoming.alpha = 1;
+			if (outgoing != null && outgoing != incoming) outgoing.visible = false;
+		}
+
+		diffImageFront = incoming;
+		diffImageBack = outgoing;
+		__diffShownName = name;
+	}
+
+	/**
+	 * Touch/mouse handling for the selector: swipe left/right to change the
+	 * difficulty, or tap an arrow. Runs before the song list drag so a gesture
+	 * that starts here never scrolls the list.
+	 */
+	function updateDiffSwipe():Void
+	{
+		if (diffBox == null || !diffBox.visible)
+		{
+			__diffDragActive = false;
+			return;
+		}
+
+		// The animated back button owns its own clicks.
+		if (backButton != null && (backButton.holding || backButton.confirming))
+		{
+			__diffDragActive = false;
+			return;
+		}
+
+		if (FlxG.mouse.justPressed)
+		{
+			__diffDragX = FlxG.mouse.x;
+			__diffDragY = FlxG.mouse.y;
+			__diffDragActive = overlapsDiffSelector();
+		}
+
+		if (!__diffDragActive) return;
+
+		var dx = FlxG.mouse.x - __diffDragX;
+		var dy = FlxG.mouse.y - __diffDragY;
+
+		if (FlxG.mouse.pressed)
+		{
+			// Swipe left -> next difficulty, swipe right -> previous one.
+			if (Math.abs(dx) >= DIFF_SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy))
+			{
+				__diffDragActive = false;
+				changeDiff(dx > 0 ? -1 : 1);
+			}
+			return;
+		}
+
+		// Released without dragging: treat it as a tap on one of the arrows.
+		__diffDragActive = false;
+		if (Math.abs(dx) < DIFF_SWIPE_THRESHOLD && Math.abs(dy) < DIFF_SWIPE_THRESHOLD)
+		{
+			if (FlxG.mouse.overlaps(diffLeftArrow)) changeDiff(-1);
+			else if (FlxG.mouse.overlaps(diffRightArrow)) changeDiff(1);
+		}
 	}
 
 	function updateScore() {
@@ -574,6 +925,13 @@ class FreeplayState extends MusicBeatState
 			__dragAccum = 0;
 			__dragging = false;
 			__pendingClickSong = -1;
+
+			// Anything that starts on the difficulty selector belongs to it.
+			if (overlapsDiffSelector())
+			{
+				__dragOriginY = -1;
+				return false;
+			}
 
 			if (grpSongs != null)
 				for (index => sprite in grpSongs.members)
